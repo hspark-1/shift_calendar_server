@@ -2,6 +2,17 @@
 
 # 작업 일지
 
+## 2026-11-24
+
+### [DONE] 자동 출근 알람 백엔드·DB 구현
+
+- 목적 — 근무 타입 알람 설정을 저장하고 기기에 각 근무일의 실제 시작 시각과 설정을 제공한다.
+- 변경과 영향 — 계획서와 Flutter 인계안의 선행·간격 최대 1,440분, 최초 포함 최대 5회, 양끝 포함 조회 최대 33일을 적용했다. `shift_types`에 기본값과 CHECK를 추가하고 기존 타입 GET·POST·PUT에서 검증·저장한다. 부분 수정은 타입 행을 잠근 뒤 병합한다. 본인 예약 조회는 PostgreSQL 한 쿼리, `no-store`, 조건부 요청에도 200을 사용한다. 일반·친구·그룹 응답과 공유 Redis는 기존 근무표 형식을 사용한다.
+- 파일 — `src/types/shiftAlarmSettings.ts`, `src/services/{calendarService,shiftTemplateService}.ts`, `src/controllers/calendarController.ts`, `src/routes/calendarRoutes.ts`, `src/models/ShiftType.ts`, `src/types/workShift.ts`, [증분 SQL](../migrations/add_shift_type_alarm_settings.sql), `migrations/final_schema.sql`, [OpenAPI](../src/openapi/calendarOpenApi.json), 두 drawio와 테스트를 갱신했다. 파일의 역할·의존성·사용 예, Stage 인수 및 결정은 프로젝트 컨텍스트와 ADR-0054에 기록했다. [프로젝트 컨텍스트](PROJECT_CONTEXT.md#자동-출근-알람-서버-계약-2026-11-24), [ADR](DECISIONS.md#adr-0054-근무-타입별-출근-알람-설정과-본인-예약용-근무표-조회)
+- 테스트 — PostgreSQL 16·Redis 7.4에서 신규 알람 4개와 캐시 23개·그룹 8개·일정 공개 11개·Apple 9개·Google 16개·Kakao 6개를 통과했다. 마이그레이션 전후 ID·연결, OFF 기본값과 정의 불일치, 동시 부분 수정, 중복 코드·버전별 시작 시각, 조건부 조회·공유 비노출, 실제 Redis snapshot 보존, Swagger를 확인했다. 공개 develop의 `npm test`는 153 통과, 17 실패, 17 건너뜀이다. 비공개 배포 파일 누락과 기존 문서 검사의 실패 17개는 변경 전과 동일하다. 비공개 배포 브랜치의 로컬 임시 사본에 변경을 적용한 `npm test`는 214 통과, 0 실패, 18 건너뜀이다. TypeScript와 JSON·XML·diff 검사도 통과했다.
+- 롤백 — 서버는 설정 컬럼을 유지하고 이전 이미지로 복구한다. 컬럼 삭제는 별도 승인·백업 절차를 따르며 격리 DB에서 삭제 후 기존 근무 연결 보존을 확인했다. 기기에 예약된 알람은 앱에서 정리한다.
+- 다음 — Stage 백업·증분 SQL 적용·이미지 전환 후 구버전과 신규 앱 응답, 조회 지연, 기기 예약·취소를 인수한다. 운영 반영은 Stage 인수 후 진행한다.
+
 ## 2026-11-23
 
 ### [DONE] 최소 앱 API 호환 버전 2 적용 및 서버 배포

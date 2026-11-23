@@ -54,6 +54,9 @@ if (process.env.RUN_CACHE_INTEGRATION !== "true") {
     );
     await sequelize.query(schema_sql);
     await sequelize.query(fs.readFileSync(
+      path.join(__dirname, "..", "migrations", "add_shift_type_alarm_settings.sql"), "utf8",
+    ));
+    await sequelize.query(fs.readFileSync(
       path.join(__dirname, "..", "migrations", "add_event_privacy.sql"), "utf8",
     ));
     const redis = await getRedisClient();
@@ -521,7 +524,17 @@ if (process.env.RUN_CACHE_INTEGRATION !== "true") {
     );
     const redis = await getRedisClient();
     const october_keys = getWorkShiftCacheKeys(owner.user_id, "2026-10");
-    assert.ok(await redis.get(october_keys.snapshot_key));
+    const snapshot_before = await redis.get(october_keys.snapshot_key);
+    assert.ok(snapshot_before);
+
+    const alarm_update = await shiftTemplateService.updateShiftType(owner.user_id, shift_type.shift_type_id, {
+      alarm_enabled: true,
+    });
+    assert.equal(alarm_update.alarm_enabled, true);
+    assert.equal(await redis.get(october_keys.snapshot_key), snapshot_before);
+    const snapshot = await calendarService.getWorkShiftAlarmSnapshot(owner.user_id, "2026-10-03", "2026-10-03");
+    assert.equal(snapshot.work_shifts[0].alarm_settings.alarm_enabled, true);
+    assert.doesNotMatch(snapshot_before, /"alarm_settings"|"alarm_enabled"|"shift_type_id"/);
 
     await shiftTemplateService.updateShiftType(owner.user_id, shift_type.shift_type_id, {
       sort_order: 2,

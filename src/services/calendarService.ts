@@ -8,7 +8,12 @@ import {
   Event,
 } from "../models";
 import { sequelize } from "../config/database";
-import { WorkShiftApiModel } from "../types/workShift";
+import { WorkShiftAlarmSnapshot, WorkShiftApiModel } from "../types/workShift";
+import {
+  pickShiftAlarmSettings,
+  shift_alarm_field_validators,
+  ShiftAlarmSettings,
+} from "../types/shiftAlarmSettings";
 import {
   getWorkShiftRange,
   WorkShiftRangeResult,
@@ -169,7 +174,7 @@ export async function getWorkShiftApiModelById(
 export async function getShiftTypes(user_id: string): Promise<{
   template_id: string;
   template_name: string;
-  shift_types: Array<{
+  shift_types: Array<ShiftAlarmSettings & {
     shift_type_id: string;
     code: string;
     name: string;
@@ -233,6 +238,7 @@ export async function getShiftTypes(user_id: string): Promise<{
     const has_base_color =
       st.base_color !== null && st.base_color !== undefined;
     return {
+      ...pickShiftAlarmSettings(st),
       shift_type_id: st.shift_type_id,
       code: st.code,
       name: st.name,
@@ -258,15 +264,22 @@ export async function getShiftTypes(user_id: string): Promise<{
   };
 }
 
-/**
- * 기간별 근무표 조회
- */
-export async function loadWorkShiftsFromDatabase(
+type WorkShiftWithSchedule = WorkShift & {
+  schedule: ShiftTypeSchedule & { shift_type: ShiftType };
+};
+
+async function findWorkShiftsInRange(
   user_id: string,
   start_date: string,
   end_date: string,
+  include_alarm_settings: boolean,
   transaction?: Transaction,
-): Promise<WorkShiftApiModel[]> {
+): Promise<WorkShiftWithSchedule[]> {
+  const shift_type_attributes = ["shift_type_id", "code", "name", "color"];
+  if (include_alarm_settings) {
+    shift_type_attributes.push(...Object.keys(shift_alarm_field_validators));
+  }
+
   const work_shifts = await WorkShift.findAll({
     where: {
       owner_user_id: user_id,
@@ -285,6 +298,7 @@ export async function loadWorkShiftsFromDatabase(
             model: ShiftType,
             as: "shift_type",
             required: true,
+            attributes: shift_type_attributes,
           },
         ],
       },
@@ -293,7 +307,33 @@ export async function loadWorkShiftsFromDatabase(
     transaction,
   });
 
-  return work_shifts.map((work_shift) => toWorkShiftApiModel(work_shift as any));
+  return work_shifts as WorkShiftWithSchedule[];
+}
+
+export async function loadWorkShiftsFromDatabase(
+  user_id: string,
+  start_date: string,
+  end_date: string,
+  transaction?: Transaction,
+): Promise<WorkShiftApiModel[]> {
+  const work_shifts = await findWorkShiftsInRange(user_id, start_date, end_date, false, transaction);
+  return work_shifts.map(toWorkShiftApiModel);
+}
+
+export async function getWorkShiftAlarmSnapshot(
+  user_id: string,
+  start_date: string,
+  end_date: string,
+): Promise<WorkShiftAlarmSnapshot> {
+  const work_shifts = await findWorkShiftsInRange(user_id, start_date, end_date, true);
+  return {
+    alarm_settings_version: 1,
+    work_shifts: work_shifts.map((work_shift) => ({
+      ...toWorkShiftApiModel(work_shift),
+      shift_type_id: work_shift.schedule.shift_type.shift_type_id,
+      alarm_settings: pickShiftAlarmSettings(work_shift.schedule.shift_type),
+    })),
+  };
 }
 
 export async function getWorkShiftsWithCacheMetadata(

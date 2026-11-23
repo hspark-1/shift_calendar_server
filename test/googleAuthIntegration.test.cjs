@@ -116,6 +116,9 @@ if (process.env.RUN_GOOGLE_AUTH_INTEGRATION !== "true") {
       "utf8",
     );
     await sequelize.query(base_schema);
+    await sequelize.query(fs.readFileSync(
+      path.join(repository_root, "migrations", "add_shift_type_alarm_settings.sql"), "utf8",
+    ));
     await applyGoogleMigration();
     googleService.oauth_client = fake_oauth_client;
     googleService.http_client = fake_http_client;

@@ -76,6 +76,9 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
       "utf8",
     );
     await sequelize.query(schema);
+    await sequelize.query(fs.readFileSync(
+      path.join(__dirname, "..", "migrations", "add_shift_type_alarm_settings.sql"), "utf8",
+    ));
     kakaoService.http_client = fake_http_client;
     await new Promise((resolve) => {
       api_server = app.listen(0, "127.0.0.1", resolve);

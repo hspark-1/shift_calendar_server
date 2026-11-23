@@ -1,8 +1,9 @@
 import { DataTypes, Model, Optional } from "sequelize";
 import { sequelize } from "../config/database";
+import { default_shift_alarm_settings, ShiftAlarmSettings } from "../types/shiftAlarmSettings";
 import ShiftTemplate from "./ShiftTemplate";
 
-interface ShiftTypeAttributes {
+interface ShiftTypeAttributes extends ShiftAlarmSettings {
   shift_type_id: string; // UUID
   template_id: string; // UUID
   code: string; // 예: 'D', 'E', 'N', 'OFF'
@@ -25,6 +26,7 @@ interface ShiftTypeCreationAttributes
     | "sort_order"
     | "created_at"
     | "deleted_at"
+    | keyof ShiftAlarmSettings
   > {}
 
 class ShiftType
@@ -41,6 +43,10 @@ class ShiftType
   declare sort_order: number | null | undefined;
   declare created_at: Date | undefined;
   declare deleted_at: Date | null | undefined;
+  declare alarm_enabled: boolean;
+  declare alarm_minutes_before: number;
+  declare alarm_repeat_interval_minutes: number;
+  declare alarm_repeat_count: number;
 }
 
 ShiftType.init(
@@ -84,6 +90,26 @@ ShiftType.init(
         max: 100,
         isInt: true,
       },
+    },
+    alarm_enabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: default_shift_alarm_settings.alarm_enabled,
+    },
+    alarm_minutes_before: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: default_shift_alarm_settings.alarm_minutes_before,
+    },
+    alarm_repeat_interval_minutes: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: default_shift_alarm_settings.alarm_repeat_interval_minutes,
+    },
+    alarm_repeat_count: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: default_shift_alarm_settings.alarm_repeat_count,
     },
     sort_order: {
       type: DataTypes.SMALLINT,

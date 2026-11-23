@@ -5,6 +5,12 @@ import * as calendarService from "../services/calendarService";
 import * as shiftTemplateService from "../services/shiftTemplateService";
 import { logError } from "../utils/logger";
 import { createWorkShiftEtag } from "../services/workShiftMonthCacheService";
+import {
+  invalid_shift_alarm_settings,
+  isShiftAlarmSettingsError,
+  pickShiftAlarmSettings,
+  shift_alarm_field_validators,
+} from "../types/shiftAlarmSettings";
 
 // Express Request에 user 속성 추가 타입
 interface AuthenticatedRequest extends Request {
@@ -87,13 +93,23 @@ function getShiftTypeValidationError(errors: any[]): {
     };
   }
 
+  if (Object.keys(shift_alarm_field_validators).some((field) => error_paths.has(field))) {
+    return invalid_shift_alarm_settings;
+  }
+
   return {
     code: "VALIDATION_ERROR",
     message: "입력값 검증에 실패했습니다.",
   };
 }
 
-function sendShiftTypeColorError(res: Response, error_code: string): boolean {
+function sendShiftTypeWriteError(res: Response, error: Error): boolean {
+  if (isShiftAlarmSettingsError(error)) {
+    res.status(400).json({ success: false, error: invalid_shift_alarm_settings });
+    return true;
+  }
+
+  const error_code = error.message;
   const error_messages: Record<string, string> = {
     INVALID_COLOR_FORMAT:
       "색상 형식이 올바르지 않습니다. #AARRGGBB 형식을 사용하세요.",
@@ -119,6 +135,19 @@ function sendShiftTypeColorError(res: Response, error_code: string): boolean {
     },
   });
   return true;
+}
+
+function isValidWorkShiftAlarmRange(start_date: string, end_date: string): boolean {
+  const start = new Date(`${start_date}T00:00:00.000Z`);
+  const end = new Date(`${end_date}T00:00:00.000Z`);
+  const milliseconds_per_day = 24 * 60 * 60 * 1000;
+  const max_inclusive_days = 33;
+
+  return Number.isFinite(start.getTime()) && Number.isFinite(end.getTime()) &&
+    start.getUTCFullYear() > 0 && end.getUTCFullYear() > 0 &&
+    start.toISOString().slice(0, 10) === start_date &&
+    end.toISOString().slice(0, 10) === end_date &&
+    end.getTime() - start.getTime() < max_inclusive_days * milliseconds_per_day;
 }
 
 /**
@@ -169,7 +198,19 @@ export async function getWorkShifts(
 ): Promise<void> {
   try {
     const user_id = req.user!.user_id;
-    const { start_date, end_date } = req.query;
+    const { start_date, end_date, include_alarm_settings } = req.query;
+
+    if (include_alarm_settings !== undefined &&
+        include_alarm_settings !== "true" && include_alarm_settings !== "false") {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "include_alarm_settings는 true 또는 false여야 합니다.",
+        },
+      });
+      return;
+    }
 
     if (!start_date || !end_date) {
       res.status(400).json({
@@ -214,6 +255,25 @@ export async function getWorkShifts(
           message: "시작 날짜가 종료 날짜보다 늦을 수 없습니다.",
         },
       });
+      return;
+    }
+
+    if (include_alarm_settings === "true") {
+      if (!isValidWorkShiftAlarmRange(start_date, end_date)) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: "INVALID_DATE_RANGE",
+            message: "실제 달력 날짜를 사용하고 양끝을 포함해 최대 33일을 조회하세요.",
+          },
+        });
+        return;
+      }
+
+      const data = await calendarService.getWorkShiftAlarmSnapshot(user_id, start_date, end_date);
+      res.setHeader("Cache-Control", "private, no-store");
+      // res.json()/res.send()는 Express의 자동 ETag와 조건부 304 처리를 거친다.
+      res.status(200).type("json").end(JSON.stringify({ success: true, data }));
       return;
     }
 
@@ -1243,6 +1303,7 @@ export async function createShiftType(
     } = req.body;
 
     const result = await shiftTemplateService.createShiftType(user_id, {
+      ...pickShiftAlarmSettings(req.body),
       code,
       name,
       color,
@@ -1279,7 +1340,7 @@ export async function createShiftType(
       });
       return;
     }
-    if (sendShiftTypeColorError(res, error.message)) {
+    if (sendShiftTypeWriteError(res, error)) {
       return;
     }
     // DB unique constraint 위반 (마이그레이션 미적용 시 발생 가능)
@@ -1340,6 +1401,7 @@ export async function updateShiftType(
       user_id,
       shift_type_id,
       {
+        ...pickShiftAlarmSettings(req.body),
         code: code !== undefined ? code : undefined,
         name,
         color: color !== undefined ? color : undefined,
@@ -1378,7 +1440,7 @@ export async function updateShiftType(
       });
       return;
     }
-    if (sendShiftTypeColorError(res, error.message)) {
+    if (sendShiftTypeWriteError(res, error)) {
       return;
     }
     if (error.message === "TEMPLATE_NOT_FOUND") {

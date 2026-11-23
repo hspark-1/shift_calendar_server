@@ -196,6 +196,9 @@ if (process.env.RUN_APPLE_AUTH_INTEGRATION !== "true") {
       "utf8",
     );
     await sequelize.query(base_schema);
+    await sequelize.query(fs.readFileSync(
+      path.join(__dirname, "..", "migrations", "add_shift_type_alarm_settings.sql"), "utf8",
+    ));
     // 기반 fixture의 Google 컬럼 유무와 관계없이 현재 User 모델 조회를 지원한다.
     await sequelize.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id text UNIQUE");
     await sequelize.query(`

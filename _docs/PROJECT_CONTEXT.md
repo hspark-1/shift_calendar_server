@@ -1,5 +1,38 @@
 # 프로젝트 컨텍스트
 
+## 자동 출근 알람 서버 계약 (2026-11-24)
+
+- `GET /api/v1/shift-types`, `POST /api/v1/shift-types`, `PUT /api/v1/shift-types/{shift_type_id}`는 알람 필드 4개를 평면으로 반환한다. 생성 시 누락 기본값은 OFF, 30분 전, 5분 간격, 최초 포함 1회다. 수정은 소유권을 확인한 `shift_types` 행의 잠금 아래 요청 값만 병합한다. 구버전 요청의 필드 생략과 OFF 전환은 기존 상세값을 보존한다. 시간 두 개를 `null`로 해제할 때도 알람 설정을 보존한다.
+- `alarm_enabled`는 JSON boolean이다. `alarm_minutes_before`·`alarm_repeat_interval_minutes`는 각각 JSON 정수 1~1,440, `alarm_repeat_count`는 1~5다. OFF에서도 `(횟수 - 1) × 간격 < 선행 시간`을 적용한다. 문자열·소수·`null`·잘못된 조합은 400 `INVALID_SHIFT_ALARM_SETTINGS`다. [OpenAPI 알람 계약](../src/openapi/calendarOpenApi.json)
+- `GET /api/v1/work-shifts?start_date=2026-12-01&end_date=2027-01-02&include_alarm_settings=true`는 인증·가입을 완료한 사용자의 실제 달력 날짜를 양끝 포함 33일까지 받는다. `work_shifts.schedule_id` → `shift_type_schedules` → `shift_types`를 PostgreSQL 한 쿼리로 읽어 해당 근무의 시작 시각, `shift_type_id`, `alarm_settings`를 반환한다. 빈 목록에도 `data.alarm_settings_version: 1`을 포함한다. 시작 시간이 `null`인 근무는 기기 예약에서 제외한다. 잘못된 옵션은 400 `VALIDATION_ERROR`, 날짜 오류·역전·범위 초과는 400 `INVALID_DATE_RANGE`다.
+- 알람 포함 조회는 `Cache-Control: private, no-store`와 함께 조건부 요청에도 200 JSON을 반환한다. 일반 조회(옵션 생략 또는 `false`)는 월별 캐시·ETag/304를 사용한다. 친구·그룹·캘린더 조회는 기존 공개 근무표 DTO를 사용한다. 알람만 수정한 요청은 월별 캐시 무효화가 필요 없으며 시간까지 변경하면 기존 Outbox 경로를 따른다. 현재 앱 API 호환 번호와 환경 설정에서 동작한다.
+
+### 파일과 실행 방법
+
+| 파일 | 역할과 의존성 | 사용 예 |
+| --- | --- | --- |
+| [src/types/shiftAlarmSettings.ts](../src/types/shiftAlarmSettings.ts) | 모델·라우트·서비스가 쓰는 기본값과 입력 검증, 병합, 필드 추출을 정의한다. Sequelize `DatabaseError`로 해당 PostgreSQL CHECK 오류를 식별한다. | `resolveShiftAlarmSettings(input, locked_shift_type)` |
+| [migrations/add_shift_type_alarm_settings.sql](../migrations/add_shift_type_alarm_settings.sql) | 기존 `public.shift_types`의 변경 권한과 DB의 `TEMP` 권한으로 컬럼과 CHECK를 추가한다. 두 트랜잭션에서 확장과 기존 행 검증을 수행하며 컬럼 타입·기본값·NOT NULL·CHECK 정의 불일치를 거절한다. | `psql -v ON_ERROR_STOP=1 -f migrations/add_shift_type_alarm_settings.sql` |
+| [test/shiftAlarmIntegration.test.cjs](../test/shiftAlarmIntegration.test.cjs) | PostgreSQL 16 전용 DB, 기존 캐시 기반 fixture와 최종 DDL, 실제 Express·Swagger를 사용한다. | `npm run debug:group-db:up` 후 `npm run test:shift-alarm-integration` |
+
+### Stage 인수와 복구
+
+1. 대상 DB와 PostgreSQL 버전, `public.shift_types` 정의·행 수·잠금 상황을 확인하고 백업한다. 기존 타입·근무표 개수와 `work_shift_id → schedule_id → shift_type_id` 연결을 마이그레이션 전후로 비교한다. 서버 배포 전에 DB 소유 권한으로 위 증분 SQL을 수동 적용한다. 두 트랜잭션의 잠금 대기 한도는 각각 5초다. 첫 적용 직후 모든 행의 OFF 및 기본값과 `ck_shift_types_alarm_settings`의 `convalidated=true`를 확인한다. [PostgreSQL 16 ALTER TABLE](https://www.postgresql.org/docs/16/sql-altertable.html)
+2. Stage API 이미지를 올린 뒤 구버전 앱의 알람 없는 PUT과 기본 ETag/304, 신규 앱의 타입 저장과 예약 조회를 인수한다. 대표 기간(하루·33일)의 PostgreSQL 쿼리 수와 응답 지연을 기본 조회와 비교하고 실제 기기 예약·취소를 확인한다. Stage 인수 후 운영 DB와 API에 같은 순서를 적용하고 앱 기능을 활성화한다.
+3. 서버 복구는 추가 컬럼을 유지한 채 이전 이미지로 전환한다. 기기에 이미 예약된 알람은 앱에서 정리한다. 컬럼을 제거해야 하면 앱의 설정 쓰기를 중단하고 설정 백업과 삭제 승인을 받은 뒤 아래 SQL을 적용한다.
+
+   ```sql
+   BEGIN;
+   SET LOCAL lock_timeout = '5s';
+   ALTER TABLE public.shift_types
+     DROP CONSTRAINT ck_shift_types_alarm_settings,
+     DROP COLUMN alarm_enabled,
+     DROP COLUMN alarm_minutes_before,
+     DROP COLUMN alarm_repeat_interval_minutes,
+     DROP COLUMN alarm_repeat_count;
+   COMMIT;
+   ```
+
 ## Firebase Phone Auth 서버 계약 (2026-11-21)
 
 - **Behavior change / ADR-0052**: 앱 JWT는 유지하며 가입 완료는 SIGNUP 증명, 완료 회원의 변경 번호 저장은 PHONE_CHANGE 증명과 UUID Idempotency-Key가 필요하다. 완료 계정의 새 complete는409, 성공 영수증만 복구한다. 기존 완료 회원은 인증 시각 null이어도 업무/미변경 편집을 허용하며 OAuth 번호를 인증으로 backfill하지 않는다.
@@ -168,7 +201,7 @@ HTTP Request
   → hit: 병합/기간 필터 후 응답
   → miss: PostgreSQL read-only repeatable-read DB 조회 → fence 확인 후 Redis 저장
 
-근무표/근무 타입 변경
+근무표/근무 타입의 공개 필드 변경
   → PostgreSQL transaction
      ├─ 원본 데이터 변경
      ├─ work_shift_month_states revision 증가
@@ -289,7 +322,7 @@ Flutter Kakao SDK Access Token
 
 #### 캐시 적용 요청과 key 공유 계약
 
-- `GET /work-shifts`, `GET /calendar/range`, `GET /calendar/day`의 근무표는 로그인 사용자의 월 snapshot을 사용합니다.
+- `GET /work-shifts` 기본 조회, `GET /calendar/range`, `GET /calendar/day`의 근무표는 로그인 사용자의 월 snapshot을 사용합니다.
 - `GET /friends/:friend_user_id/calendar/range`의 근무표는 friendship과 `can_view`를 PostgreSQL에서 확인한 뒤 친구 소유자의 같은 월 snapshot을 사용합니다.
 - snapshot key는 `{CACHE_KEY_PREFIX}:work-shifts:v1:{owner_user_id}:{YYYYMM}`입니다. 조회자 ID를 포함하지 않으므로 소유자 본인과 여러 친구의 조회가 같은 key를 재사용합니다.
 - 캘린더 응답 중 `events`는 캐시 대상이 아니며 본인 일정은 `events`, 친구 일정은 `v_visible_events_for_friend`에서 매번 조회합니다.
@@ -952,7 +985,7 @@ const work_shifts = await WorkShift.findAll({
 
 **캘린더 응답 계약**:
 
-- `GET /calendar/range`, `GET /work-shifts`, `POST /work-shifts`, `PUT /work-shifts/:work_shift_id`, `POST /work-shifts/batch`의 근무표 응답은 동일한 `WorkShiftApiModel` 필드를 반환
+- `GET /calendar/range`, `GET /work-shifts` 기본 조회, `POST /work-shifts`, `PUT /work-shifts/:work_shift_id`, `POST /work-shifts/batch`의 근무표 응답은 동일한 `WorkShiftApiModel` 필드를 반환
 - `WorkShiftApiModel`: `work_shift_id`, `work_date`, `shift_type_code`, `shift_type_name`, `shift_type_color`, `start_time`, `end_time`, `note`, `created_at`, `updated_at`
 - `POST /work-shifts`, `POST /work-shifts/batch`는 `(owner_user_id, work_date)` 기준 upsert이며, 같은 날짜의 soft-deleted 근무표가 있으면 `deleted_at`, `deleted_by_user_id`를 `null`로 되돌려 재등록 데이터가 조회되도록 복구
 - `shift_type_color` 응답 포맷은 `#AARRGGBB` 문자열 또는 값이 없을 때 `null`
@@ -972,7 +1005,7 @@ const work_shifts = await WorkShift.findAll({
 - 친구 캘린더 조회는 `viewer_user_id`, `friend_user_id`, 친구 관계, `friend_level_settings` 공개 조건을 모두 확인한 뒤 동일한 근무표 필드 구조로 반환
 - 이벤트 기간 조회는 `start_at < end_date + 1 day` AND `end_at > start_date` 겹침 조건으로 처리
 - `/api` 응답은 기본적으로 `Cache-Control: private, no-store`, `Vary: Authorization` 헤더를 내려 인증 사용자별 응답 캐시 혼선을 방지
-- `GET /work-shifts`만 월 revision 조합의 opaque `ETag`와 `Cache-Control: private, no-cache`를 반환하며 `If-None-Match` 일치 시 304
+- `GET /work-shifts` 기본 조회는 월 revision 조합의 opaque `ETag`와 `Cache-Control: private, no-cache`를 반환하며 `If-None-Match` 일치 시 304
 - `GET /calendar/range`, `GET /calendar/day`, 친구 캘린더 기간 조회의 근무표도 동일한 월 캐시를 사용하지만 이벤트가 섞인 응답은 `no-store` 유지
 
 **친구/공유 캘린더** (`/api/v1`):
@@ -1319,6 +1352,7 @@ AUTH_RATE_LIMIT_MAX=10
 - `color` API 입력/응답 표준은 `#AARRGGBB` 문자열
 - `base_color`: 농도 적용 전 기준 색상. 신규 API 요청은 불투명 `#FFRRGGBB`
 - `color_intensity`: 기준 색상 농도 정수 퍼센트 `0..100`, 기본값 `100`
+- `alarm_enabled`, `alarm_minutes_before`, `alarm_repeat_interval_minutes`, `alarm_repeat_count`: 버전 공통 알람 설정. 기본값은 `false`, `30`, `5`, `1`
 - 최종 `color` 계산은 각 RGB 채널에 `round(255 + (base - 255) × color_intensity / 100)` 적용
 
 #### ShiftTypeSchedule (근무 시간표)

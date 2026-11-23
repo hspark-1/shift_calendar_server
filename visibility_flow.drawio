@@ -10,7 +10,7 @@
         <mxCell id="self" value="owner_user_id == viewer_user_id?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="670" y="170" width="360" height="120" as="geometry" />
         </mxCell>
-        <mxCell id="own" value="본인 events + work_shifts&#10;is_private=true 포함&#10;deleted_at IS NULL + 기존 기간/날짜 조건" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+        <mxCell id="own" value="본인 events + work_shifts&#10;is_private=true 포함&#10;deleted_at IS NULL + 기존 기간/날짜 조건&#10;본인 /work-shifts 알람 옵션: 연결된 시간표와 타입 설정 조회&#10;친구·그룹은 공개 근무표 응답 사용" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
           <mxGeometry x="100" y="180" width="400" height="130" as="geometry" />
         </mxCell>
         <mxCell id="acl" value="친구 관계 EXISTS&#10;owner → viewer can_view=true?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">

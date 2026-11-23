@@ -2,7 +2,7 @@
   "tags": [
     {
       "name": "Calendar",
-      "description": "개인 캘린더 일정 API"
+      "description": "개인 캘린더 일정과 근무표 API"
     }
   ],
   "paths": {
@@ -781,6 +781,557 @@
           }
         }
       }
+    },
+    "/shift-types": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "본인 활성 템플릿의 근무 타입 조회",
+        "description": "각 근무 타입의 알람 설정 4개와 최신 템플릿 버전의 시간표를 반환합니다. 가입 프로필 완료가 필요합니다.",
+        "responses": {
+          "200": {
+            "description": "근무 타입 목록",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "template_id",
+                        "template_name",
+                        "shift_types"
+                      ],
+                      "properties": {
+                        "template_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "template_name": {
+                          "type": "string"
+                        },
+                        "shift_types": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CalendarShiftType"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "template_id": "2f0d8f41-4589-4f70-8d1f-fbf3fc274f98",
+                    "template_name": "기본 3교대",
+                    "shift_types": [
+                      {
+                        "shift_type_id": "d136ac86-38ee-43dd-96a7-9cc246ba998e",
+                        "code": "D",
+                        "name": "데이",
+                        "color": "#FFFFAA00",
+                        "start_time": "08:30:00",
+                        "end_time": "17:30:00",
+                        "alarm_enabled": true,
+                        "alarm_minutes_before": 30,
+                        "alarm_repeat_interval_minutes": 5,
+                        "alarm_repeat_count": 3,
+                        "base_color": "#FFFFAA00",
+                        "color_intensity": 100,
+                        "sort_order": 1,
+                        "crosses_midnight": false,
+                        "duration_minutes": 540
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PROFILE_SETUP_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TEMPLATE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "근무 타입과 알람 설정 생성",
+        "description": "누락한 알람 값은 false, 30분 전, 5분 간격, 1회로 저장합니다. OFF 상태에도 (alarm_repeat_count - 1) × alarm_repeat_interval_minutes < alarm_minutes_before 조건을 적용합니다.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarCreateShiftTypeInput"
+              },
+              "example": {
+                "code": "D",
+                "name": "데이",
+                "color": "#FFFFAA00",
+                "start_time": "08:30:00",
+                "end_time": "17:30:00",
+                "alarm_enabled": true,
+                "alarm_minutes_before": 30,
+                "alarm_repeat_interval_minutes": 5,
+                "alarm_repeat_count": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "생성한 근무 타입",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CalendarCreatedShiftType"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "shift_type_id": "d136ac86-38ee-43dd-96a7-9cc246ba998e",
+                    "code": "D",
+                    "name": "데이",
+                    "color": "#FFFFAA00",
+                    "start_time": "08:30:00",
+                    "end_time": "17:30:00",
+                    "alarm_enabled": true,
+                    "alarm_minutes_before": 30,
+                    "alarm_repeat_interval_minutes": 5,
+                    "alarm_repeat_count": 3,
+                    "base_color": "#FFFFAA00",
+                    "color_intensity": 100,
+                    "sort_order": 1,
+                    "crosses_midnight": false,
+                    "duration_minutes": 540,
+                    "created_at": "2026-11-23T00:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_SHIFT_ALARM_SETTINGS, PROFILE_SETUP_REQUIRED 또는 기존 입력·색상·타입 개수 검증 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "INVALID_SHIFT_ALARM_SETTINGS",
+                    "message": "알람 설정 범위를 확인하세요. 모든 알람은 근무 시작 전에 울려야 합니다."
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "TEMPLATE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shift-types/{shift_type_id}": {
+      "put": {
+        "tags": [
+          "Calendar"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "근무 타입과 알람 설정 부분 수정",
+        "description": "소유자만 수정할 수 있습니다. 누락한 알람 값은 기존 값을 유지합니다. OFF 상태에도 (alarm_repeat_count - 1) × alarm_repeat_interval_minutes < alarm_minutes_before 조건을 적용합니다. 시간 두 값을 null로 보낸 뒤에도 알람 설정을 보존합니다.",
+        "parameters": [
+          {
+            "name": "shift_type_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarShiftTypeInput"
+              },
+              "example": {
+                "alarm_enabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "저장한 근무 타입과 모든 알람 설정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CalendarUpdatedShiftType"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "shift_type_id": "d136ac86-38ee-43dd-96a7-9cc246ba998e",
+                    "code": "D",
+                    "name": "데이",
+                    "color": "#FFFFAA00",
+                    "start_time": "08:30:00",
+                    "end_time": "17:30:00",
+                    "alarm_enabled": false,
+                    "alarm_minutes_before": 30,
+                    "alarm_repeat_interval_minutes": 5,
+                    "alarm_repeat_count": 3,
+                    "base_color": "#FFFFAA00",
+                    "color_intensity": 100,
+                    "sort_order": 1,
+                    "crosses_midnight": false,
+                    "duration_minutes": 540,
+                    "updated_at": "2026-11-23T00:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_SHIFT_ALARM_SETTINGS, PROFILE_SETUP_REQUIRED 또는 기존 입력·색상 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                },
+                "example": {
+                  "success": false,
+                  "error": {
+                    "code": "INVALID_SHIFT_ALARM_SETTINGS",
+                    "message": "알람 설정 범위를 확인하세요. 모든 알람은 근무 시작 전에 울려야 합니다."
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SHIFT_TYPE_NOT_FOUND 또는 TEMPLATE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/work-shifts": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "본인 기간별 근무표 조회",
+        "description": "양끝 날짜를 포함합니다. include_alarm_settings=true는 각 근무에 연결된 버전의 시간과 현재 근무 타입 알람 설정을 함께 반환합니다. 가입 프로필 완료가 필요합니다.",
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "include_alarm_settings",
+            "in": "query",
+            "description": "true이면 실제 달력 날짜로 최대 33일을 조회할 수 있습니다. 시작 시간이 null인 근무는 기기 예약에서 제외합니다. 생략 또는 false이면 기본 조회를 사용합니다.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "기본 근무표 또는 알람 설정 포함 스냅샷. 알람 스냅샷은 빈 목록에도 alarm_settings_version=1을 반환합니다.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "알람 포함은 private, no-store. 기본 조회는 private, no-cache."
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "기본 조회에만 반환합니다."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CalendarWorkShiftRange"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CalendarWorkShiftAlarmSnapshot"
+                    }
+                  ]
+                },
+                "examples": {
+                  "standard": {
+                    "summary": "기본 조회",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "work_shifts": [
+                          {
+                            "work_shift_id": "80dd1a94-af08-4536-aeec-ac7fa2132f81",
+                            "work_date": "2026-11-25",
+                            "shift_type_code": "D",
+                            "shift_type_name": "데이",
+                            "shift_type_color": "#FFFFAA00",
+                            "start_time": "08:30:00",
+                            "end_time": "17:30:00",
+                            "note": null,
+                            "created_at": "2026-11-23T00:00:00.000Z",
+                            "updated_at": "2026-11-23T00:00:00.000Z"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "alarms": {
+                    "summary": "알람 포함 조회",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "alarm_settings_version": 1,
+                        "work_shifts": [
+                          {
+                            "work_shift_id": "80dd1a94-af08-4536-aeec-ac7fa2132f81",
+                            "work_date": "2026-11-25",
+                            "shift_type_code": "D",
+                            "shift_type_name": "데이",
+                            "shift_type_color": "#FFFFAA00",
+                            "start_time": "08:30:00",
+                            "end_time": "17:30:00",
+                            "note": null,
+                            "created_at": "2026-11-23T00:00:00.000Z",
+                            "updated_at": "2026-11-23T00:00:00.000Z",
+                            "shift_type_id": "d136ac86-38ee-43dd-96a7-9cc246ba998e",
+                            "alarm_settings": {
+                              "alarm_enabled": true,
+                              "alarm_minutes_before": 30,
+                              "alarm_repeat_interval_minutes": 5,
+                              "alarm_repeat_count": 3
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "emptyAlarms": {
+                    "summary": "알람 포함 빈 목록",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "alarm_settings_version": 1,
+                        "work_shifts": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "기본 조회에서 ETag가 일치합니다. 알람 포함 조회는 조건부 GET에도 200 JSON을 반환합니다."
+          },
+          "400": {
+            "description": "날짜 역전·잘못된 달력 날짜·33일 초과는 INVALID_DATE_RANGE, 옵션 오류 또는 날짜 누락은 VALIDATION_ERROR, 미완료 가입은 PROFILE_SETUP_REQUIRED입니다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                },
+                "examples": {
+                  "invalidRange": {
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "INVALID_DATE_RANGE",
+                        "message": "실제 달력 날짜를 사용하고 양끝을 포함해 최대 33일을 조회하세요."
+                      }
+                    }
+                  },
+                  "invalidOption": {
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "include_alarm_settings는 true 또는 false여야 합니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarShiftError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1193,6 +1744,364 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "CalendarShiftError": {
+        "type": "object",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "CalendarShiftAlarmSettings": {
+        "type": "object",
+        "required": [
+          "alarm_enabled",
+          "alarm_minutes_before",
+          "alarm_repeat_interval_minutes",
+          "alarm_repeat_count"
+        ],
+        "properties": {
+          "alarm_enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "alarm_minutes_before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 30,
+            "description": "첫 알람을 근무 시작 몇 분 전에 울릴지 설정합니다."
+          },
+          "alarm_repeat_interval_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 5,
+            "description": "알람 사이의 간격입니다."
+          },
+          "alarm_repeat_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 1,
+            "description": "첫 알람을 포함한 총 횟수입니다."
+          }
+        },
+        "description": "OFF 상태에도 (alarm_repeat_count - 1) × alarm_repeat_interval_minutes < alarm_minutes_before 조건을 적용합니다."
+      },
+      "CalendarShiftTypeInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^#[0-9A-Fa-f]{8}$"
+          },
+          "base_color": {
+            "type": "string",
+            "pattern": "^#[Ff]{2}[0-9A-Fa-f]{6}$"
+          },
+          "color_intensity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "start_time": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+          },
+          "end_time": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alarm_enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "alarm_minutes_before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 30,
+            "description": "첫 알람을 근무 시작 몇 분 전에 울릴지 설정합니다."
+          },
+          "alarm_repeat_interval_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "default": 5,
+            "description": "알람 사이의 간격입니다."
+          },
+          "alarm_repeat_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 1,
+            "description": "첫 알람을 포함한 총 횟수입니다."
+          }
+        },
+        "description": "알람 필드는 정확한 JSON 타입만 허용합니다. 문자열, 소수, null은 허용하지 않습니다. OFF 상태에도 (alarm_repeat_count - 1) × alarm_repeat_interval_minutes < alarm_minutes_before 조건을 적용합니다."
+      },
+      "CalendarCreateShiftTypeInput": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CalendarShiftTypeInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "code",
+              "name"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      },
+      "CalendarShiftType": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CalendarShiftAlarmSettings"
+          },
+          {
+            "type": "object",
+            "required": [
+              "shift_type_id",
+              "code",
+              "name",
+              "color",
+              "base_color",
+              "color_intensity",
+              "start_time",
+              "end_time",
+              "sort_order",
+              "crosses_midnight",
+              "duration_minutes"
+            ],
+            "properties": {
+              "shift_type_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "color": {
+                "type": "string",
+                "nullable": true,
+                "pattern": "^#[0-9A-Fa-f]{8}$"
+              },
+              "base_color": {
+                "type": "string",
+                "nullable": true,
+                "pattern": "^#[0-9A-Fa-f]{8}$"
+              },
+              "color_intensity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "start_time": {
+                "type": "string",
+                "nullable": true,
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+              },
+              "end_time": {
+                "type": "string",
+                "nullable": true,
+                "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+              },
+              "sort_order": {
+                "type": "integer",
+                "nullable": true
+              },
+              "crosses_midnight": {
+                "type": "boolean"
+              },
+              "duration_minutes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "CalendarCreatedShiftType": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CalendarShiftType"
+          },
+          {
+            "type": "object",
+            "required": [
+              "created_at"
+            ],
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "CalendarUpdatedShiftType": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CalendarShiftType"
+          },
+          {
+            "type": "object",
+            "required": [
+              "updated_at"
+            ],
+            "properties": {
+              "updated_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "CalendarWorkShiftWithAlarmSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CalendarWorkShift"
+          },
+          {
+            "type": "object",
+            "required": [
+              "shift_type_id",
+              "alarm_settings"
+            ],
+            "properties": {
+              "shift_type_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "alarm_settings": {
+                "$ref": "#/components/schemas/CalendarShiftAlarmSettings"
+              }
+            }
+          }
+        ]
+      },
+      "CalendarWorkShiftRange": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "work_shifts"
+            ],
+            "properties": {
+              "work_shifts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CalendarWorkShift"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "CalendarWorkShiftAlarmSnapshot": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "alarm_settings_version",
+              "work_shifts"
+            ],
+            "properties": {
+              "alarm_settings_version": {
+                "type": "integer",
+                "enum": [
+                  1
+                ]
+              },
+              "work_shifts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CalendarWorkShiftWithAlarmSettings"
+                }
+              }
+            }
           }
         }
       }

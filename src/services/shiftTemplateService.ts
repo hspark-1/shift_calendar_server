@@ -12,6 +12,11 @@ import {
   invalidateChangedWorkShiftMonths,
   recordWorkShiftMonthChanges,
 } from "./workShiftCacheInvalidationService";
+import {
+  pickShiftAlarmSettings,
+  resolveShiftAlarmSettings,
+  ShiftAlarmSettings,
+} from "../types/shiftAlarmSettings";
 
 // 기본 근무 타입 정의
 interface DefaultShiftTypeInfo {
@@ -589,8 +594,8 @@ export async function createShiftType(
     start_time?: string | null;
     end_time?: string | null;
     sort_order?: number | null;
-  }
-): Promise<{
+  } & Partial<ShiftAlarmSettings>,
+): Promise<ShiftAlarmSettings & {
   shift_type_id: string;
   code: string;
   name: string;
@@ -606,6 +611,7 @@ export async function createShiftType(
 }> {
   return sequelize.transaction(async (transaction) => {
     const color_metadata = resolveShiftTypeColor(data);
+    const alarm_settings = resolveShiftAlarmSettings(data);
 
     // 1. 현재 사용자의 활성 템플릿 조회
     const template = await ShiftTemplate.findOne({
@@ -657,6 +663,7 @@ export async function createShiftType(
         base_color: color_metadata.base_color,
         color_intensity: color_metadata.color_intensity,
         sort_order: sort_order,
+        ...alarm_settings,
       },
       { transaction }
     );
@@ -699,6 +706,7 @@ export async function createShiftType(
     const saved_color_metadata = getShiftTypeColorMetadata(shift_type);
 
     return {
+      ...pickShiftAlarmSettings(shift_type),
       shift_type_id: shift_type.shift_type_id,
       code: shift_type.code,
       name: shift_type.name,
@@ -730,8 +738,8 @@ export async function updateShiftType(
     start_time?: string | null;
     end_time?: string | null;
     sort_order?: number | null;
-  }
-): Promise<{
+  } & Partial<ShiftAlarmSettings>,
+): Promise<ShiftAlarmSettings & {
   shift_type_id: string;
   code: string;
   name: string;
@@ -763,6 +771,7 @@ export async function updateShiftType(
         },
       ],
       transaction,
+      lock: { level: transaction.LOCK.UPDATE, of: ShiftType },
     });
 
     if (!shift_type) {
@@ -789,6 +798,7 @@ export async function updateShiftType(
     if (data.sort_order !== undefined) {
       shift_type.sort_order = data.sort_order;
     }
+    shift_type.set(resolveShiftAlarmSettings(data, shift_type));
     await shift_type.save({ transaction });
 
     // 3. 시간 관련 처리
@@ -926,6 +936,7 @@ export async function updateShiftType(
     const saved_color_metadata = getShiftTypeColorMetadata(shift_type);
 
     return {
+      ...pickShiftAlarmSettings(shift_type),
       shift_type_id: shift_type.shift_type_id,
       code: shift_type.code,
       name: shift_type.name,

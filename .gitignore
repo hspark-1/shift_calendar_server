@@ -109,3 +109,4 @@ __pycache__/
 !visibility_flow.drawio
 
 !migrations/restrict_event_visibility_levels.sql
+!migrations/add_shift_type_alarm_settings.sql

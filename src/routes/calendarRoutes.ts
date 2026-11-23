@@ -20,8 +20,15 @@ import {
   deleteShiftType,
 } from "../controllers/calendarController";
 import { authMiddleware } from "../middlewares/auth";
+import { invalid_shift_alarm_settings, shift_alarm_field_validators } from "../types/shiftAlarmSettings";
 
 const router = Router();
+
+function validateShiftAlarmSettings() {
+  return Object.entries(shift_alarm_field_validators).map(([field, validate]) =>
+    body(field).optional().custom(validate).withMessage(invalid_shift_alarm_settings.message),
+  );
+}
 
 const utc_iso_datetime_pattern =
   /^(\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d{1,3}))?Z$/;
@@ -234,6 +241,7 @@ router.post(
 router.post(
   "/shift-types",
   [
+    ...validateShiftAlarmSettings(),
     body("code")
       .notEmpty()
       .withMessage("근무 타입 코드를 입력하세요.")
@@ -285,6 +293,7 @@ router.post(
 router.put(
   "/shift-types/:shift_type_id",
   [
+    ...validateShiftAlarmSettings(),
     body("code")
       .optional()
       .notEmpty()

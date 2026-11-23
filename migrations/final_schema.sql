@@ -256,6 +256,10 @@ CREATE TABLE shift_types (
   base_color text,
   color_intensity smallint NOT NULL DEFAULT 100,
   sort_order smallint,
+  alarm_enabled boolean NOT NULL DEFAULT false,
+  alarm_minutes_before integer NOT NULL DEFAULT 30,
+  alarm_repeat_interval_minutes integer NOT NULL DEFAULT 5,
+  alarm_repeat_count integer NOT NULL DEFAULT 1,
 
   created_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
@@ -265,6 +269,12 @@ CREATE TABLE shift_types (
   CONSTRAINT ck_shift_types_base_color_format CHECK (
     base_color IS NULL
     OR base_color ~ '^#[0-9A-F]{8}$'
+  ),
+  CONSTRAINT ck_shift_types_alarm_settings CHECK (
+    alarm_minutes_before BETWEEN 1 AND 1440
+    AND alarm_repeat_interval_minutes BETWEEN 1 AND 1440
+    AND alarm_repeat_count BETWEEN 1 AND 5
+    AND (alarm_repeat_count::bigint - 1) * alarm_repeat_interval_minutes < alarm_minutes_before
   )
 );
 
@@ -275,6 +285,10 @@ WHERE deleted_at IS NULL;
 COMMENT ON TABLE shift_types IS '근무 타입(사용자 정의). 최종 color와 기준 base_color/농도 color_intensity 지원. (template_id, code) 중복 허용';
 COMMENT ON COLUMN shift_types.base_color IS '색상 농도 적용 전 기준 색상. #AARRGGBB';
 COMMENT ON COLUMN shift_types.color_intensity IS '기준 색상 농도 정수 퍼센트. 0~100';
+COMMENT ON COLUMN shift_types.alarm_enabled IS '근무 시작 전 기기 알람 사용 여부';
+COMMENT ON COLUMN shift_types.alarm_minutes_before IS '첫 알람이 울리는 근무 시작 전 분. 1~1440';
+COMMENT ON COLUMN shift_types.alarm_repeat_interval_minutes IS '알람 사이 간격(분). 1~1440';
+COMMENT ON COLUMN shift_types.alarm_repeat_count IS '첫 알람을 포함한 총 알람 횟수. 1~5';
 
 CREATE TABLE shift_type_schedules (
   schedule_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
