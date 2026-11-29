@@ -851,53 +851,20 @@ export async function updateShiftType(
             { transaction }
           );
         }
-      } else {
-        // start_time 또는 end_time이 null인 경우
-        if (existing_schedule) {
-          // work_shifts에서 사용 중인지 확인
-          const in_use = await WorkShift.findOne({
-            where: {
-              schedule_id: existing_schedule.schedule_id,
-              deleted_at: null,
-            },
-            transaction,
-          });
-
-          if (in_use) {
-            // 사용 중이면 시간 정보만 null로 업데이트 (스케줄은 유지)
-            existing_schedule.start_time = null;
-            existing_schedule.end_time = null;
-            existing_schedule.crosses_midnight = false;
-            existing_schedule.duration_minutes = 0;
-            await existing_schedule.save({ transaction });
-            start_time = null;
-            end_time = null;
-            crosses_midnight = false;
-            duration_minutes = 0;
-          } else {
-            // 사용 중이 아니면 스케줄 삭제
-            await existing_schedule.destroy({ transaction });
-            start_time = null;
-            end_time = null;
-            crosses_midnight = false;
-            duration_minutes = 0;
-          }
-        } else {
-          // 스케줄이 없으면 null로 설정
-          start_time = null;
-          end_time = null;
-          crosses_midnight = false;
-          duration_minutes = 0;
-        }
+      } else if (existing_schedule) {
+        // 삭제 처리된 근무표도 schedule_id를 참조하므로 시간표 행을 유지한다.
+        existing_schedule.start_time = null;
+        existing_schedule.end_time = null;
+        existing_schedule.crosses_midnight = false;
+        existing_schedule.duration_minutes = 0;
+        await existing_schedule.save({ transaction });
       }
-    } else {
+    } else if (existing_schedule) {
       // 시간 정보가 제공되지 않은 경우: 기존 값 유지
-      if (existing_schedule) {
-        start_time = existing_schedule.start_time ?? null;
-        end_time = existing_schedule.end_time ?? null;
-        crosses_midnight = existing_schedule.crosses_midnight;
-        duration_minutes = existing_schedule.duration_minutes;
-      }
+      start_time = existing_schedule.start_time ?? null;
+      end_time = existing_schedule.end_time ?? null;
+      crosses_midnight = existing_schedule.crosses_midnight;
+      duration_minutes = existing_schedule.duration_minutes;
     }
 
     const changes_cached_fields =

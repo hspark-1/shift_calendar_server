@@ -1362,6 +1362,7 @@ AUTH_RATE_LIMIT_MAX=10
 - `template_version_id` (FK → shift_template_versions)
 - `start_time`, `end_time`
 - `crosses_midnight`, `duration_minutes`
+- **Behavior change (2026-11-30)** `PUT /api/v1/shift-types/:id`에서 시간을 해제하면 현재 버전의 기존 시간표 행과 `schedule_id`를 보존한다. 시작·종료 시각은 `null`, 자정 넘김은 `false`, 근무 시간은 `0`으로 저장한다. 삭제 처리된 근무표도 같은 시간표를 참조할 수 있다. 기존 시간표가 없는 경우에도 시간 없는 응답을 반환한다. [ADR-0055](DECISIONS.md#adr-0055-근무-시간-해제-시-시간표-참조-보존)
 
 #### RefreshToken (리프레시 토큰)
 

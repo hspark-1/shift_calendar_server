@@ -383,6 +383,58 @@ test("예약용 조회는 한 쿼리로 실제 근무 시간과 타입 설정을
   }
 });
 
+test("모든 배정을 삭제한 뒤 시간을 해제하고 다시 지정해도 시간표와 근무표 연결을 보존한다", async () => {
+  const code = "R";
+  const work_dates = ["2027-01-10", "2027-01-11", "2027-01-12"];
+  const created = await request("/shift-types", {
+    method: "POST",
+    body: { code, name: "시간 해제 회귀", start_time: "22:00:00", end_time: "06:00:00", ...settings },
+  });
+  assert.equal(created.status, 201);
+  const { shift_type_id } = created.body.data;
+  const type_url = "/shift-types/" + shift_type_id;
+  const schedule = await ShiftTypeSchedule.findOne({ where: { shift_type_id } });
+  assert.ok(schedule);
+  const { schedule_id } = schedule;
+
+  const work_shift_ids = [];
+  for (const work_date of work_dates) {
+    const assigned = await request("/work-shifts", {
+      method: "POST", body: { work_date, shift_type_code: code },
+    });
+    assert.equal(assigned.status, 200);
+    work_shift_ids.push(assigned.body.data.work_shift_id);
+  }
+  for (const work_shift_id of work_shift_ids) {
+    const deleted = await request("/work-shifts/" + work_shift_id, { method: "DELETE" });
+    assert.equal(deleted.status, 200);
+  }
+
+  const cleared = await request(type_url, {
+    method: "PUT", body: { start_time: null, end_time: null },
+  });
+  assert.equal(cleared.status, 200, cleared.body.error?.code);
+  assert.deepEqual(pickSettings(cleared.body.data), settings);
+  const cleared_schedule = await ShiftTypeSchedule.findByPk(schedule_id);
+  assert.ok(cleared_schedule);
+  assert.equal(cleared_schedule.start_time, null);
+  assert.equal(cleared_schedule.end_time, null);
+  assert.equal(cleared_schedule.crosses_midnight, false);
+  assert.equal(cleared_schedule.duration_minutes, 0);
+
+  const work_shifts = await WorkShift.findAll({ where: { schedule_id }, order: [["work_date", "ASC"]] });
+  assert.deepEqual(work_shifts.map((work_shift) => work_shift.work_shift_id), work_shift_ids);
+  assert.ok(work_shifts.every((work_shift) => work_shift.deleted_at instanceof Date));
+
+  const restored = await request(type_url, {
+    method: "PUT", body: { start_time: "09:00:00", end_time: "18:00:00" },
+  });
+  assert.equal(restored.status, 200);
+  const restored_schedule = await ShiftTypeSchedule.findByPk(schedule_id);
+  assert.equal(restored_schedule.start_time, "09:00:00");
+  assert.equal(restored_schedule.end_time, "18:00:00");
+});
+
 test("Swagger UI와 병합 OpenAPI가 알람 API 계약을 게시한다", async () => {
   const ui = await fetch(base_url + "/api-docs/");
   assert.equal(ui.status, 200);

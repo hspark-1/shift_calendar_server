@@ -2,6 +2,26 @@
 
 # 작업 일지
 
+## 2026-11-30
+
+### [DONE] 모든 근무 배정 삭제 후 시간 해제 500 수정
+
+- 목적 — 근무 타입의 시간을 해제할 때 삭제 처리된 근무표의 `schedule_id` 참조를 유지하고 500을 해결한다.
+- 변경과 영향 — 현재 버전의 기존 시간표 행을 유지하고 시작·종료 시각을 `null`, 자정 넘김을 `false`, 근무 시간을 `0`으로 갱신한다. 시간 해제에 필요한 DB 쓰기는 근무 타입 수정 트랜잭션에서 수행하며 활성 근무표의 월별 캐시 갱신은 기존 경로를 사용한다. DB 마이그레이션은 필요하지 않다. [서비스](../src/services/shiftTemplateService.ts#L854), [ADR-0055](DECISIONS.md#adr-0055-근무-시간-해제-시-시간표-참조-보존)
+- 검증 — 새 통합 테스트는 수정 전 실제 HTTP 500을 재현했고 수정 후 시간 해제·재설정 모두 200을 확인했다. 시간 필드 초기화, 알람 설정, 삭제된 배정 3건의 `schedule_id` 참조와 삭제 시각도 검증했다. PostgreSQL 16 HTTP 통합 5건, PostgreSQL 16·Redis 7.4 캐시 통합 23건, TypeScript 빌드와 `git diff --check`를 통과했다. [통합 테스트](../test/shiftAlarmIntegration.test.cjs#L386)
+- 롤백 — 서비스·테스트·문서의 이번 변경을 함께 되돌린다. 데이터 복구 SQL은 필요하지 않으며 이전 서버로 전환하면 이 재현 조건에서 500이 다시 발생할 수 있다.
+- 배포 — 사용자 확인을 받아 공개 `develop`에 수정과 회귀 테스트를 반영한다. 비공개 `main`에 병합하고 기존 Stage·운영 자동 배포로 반영 상태를 확인한다.
+
+### [DONE] 근무 타입 수정 500의 외래 키 경로 정적 분석
+
+- 목적 — 앱 오류 상세에서 확인한 `PUT /api/v1/shift-types/:id`의 `SequelizeForeignKeyConstraintError` 발생 경로를 서버 코드와 스키마에서 확인한다.
+- 결과와 영향 — 근무표 삭제는 `deleted_at`을 기록하고 `schedule_id`를 보존한다. 시간 해제 요청에서 현재 버전 시간표가 삭제된 근무표에만 연결되어 있으면, 서비스는 활성 근무표가 없다고 판단해 시간표 행을 물리 삭제한다. PostgreSQL의 `fk_work_shifts_schedule`이 이를 `23503`으로 거절한다. 이 경로에서는 먼저 저장한 타입 필드도 같은 트랜잭션에서 롤백되며 응답은 500 `INTERNAL_SERVER_ERROR`다. [근무표 삭제](../src/services/calendarService.ts#L698), [시간 해제 분기](../src/services/shiftTemplateService.ts#L824), [외래 키](../migrations/final_schema.sql#L388), [오류 응답](../src/controllers/calendarController.ts#L1421)
+- 정적 검증 — 로컬 `develop`, `origin/develop`, `deploy/main` 참조의 시간 해제 분기와 DDL을 비교하고, 설치된 Sequelize의 PostgreSQL `23503` 변환 및 트랜잭션 롤백을 확인했다.
+- 롤백 — 이 작업 일지 항목만 되돌린다.
+- 로그 확인 — 사용자 제공 PostgreSQL 로그의 오류·상세·SQL을 프로세스 ID와 `schedule_id`로 대조했다. 모든 오류가 동일한 시간표에 대한 물리 `DELETE` 20건이며 `work_shifts`의 참조가 남아 `fk_work_shifts_schedule`이 거절했다. SQL은 근무 타입 시간 해제 분기의 `existing_schedule.destroy()`와 일치한다. 제공 로그에는 HTTP 요청 ID와 참조 행의 `deleted_at`이 없어 개별 요청과의 일대일 대조 및 참조 행의 삭제 상태 확인은 남아 있다. 서버 로거는 Sequelize의 `parent.code`와 `parent.constraint`를 기록하지 않는다. [시간표 삭제 코드](../src/services/shiftTemplateService.ts#L854), [로거](../src/utils/logger.ts#L18)
+- 라이브 검증 — 사용자 세션의 시간 분기에서 요청의 시작·종료 값이 모두 `null`이고 현재 버전 시간표가 존재함을 확인했다. 물리 삭제 직전에 `in_use`가 `null`이었다. 컨트롤러에서 해당 `DELETE`의 `parent.code=23503`, `parent.constraint=fk_work_shifts_schedule`, 응답 완료 후 HTTP 500을 확인했다. 진단 중 추가한 중단점 두 곳을 제거하고 원래 중단점을 둔 채 세션을 재개했다.
+- 수정 방향 — 시간 지정 해제 시 기존 시간표 행과 `schedule_id`를 유지하고, 시작·종료 시각을 `null`, 자정 넘김을 `false`, 분 단위 시간을 `0`으로 갱신한다. 참조하는 근무표의 상태에 관계없이 기존 시간표 갱신 경로를 사용하면 참조 관계와 캐시 처리 흐름을 보존할 수 있다. 회귀 검증 대상은 모든 배정 삭제 후 시간 해제 200과 `schedule_id` 보존, 활성 배정이 있는 경우 시간 해제와 캐시 갱신, 시간 재설정이다. 구현은 이번 진단에 포함하지 않았다.
+
 ## 2026-11-24
 
 ### [DONE] 자동 출근 알람 백엔드·DB 구현
