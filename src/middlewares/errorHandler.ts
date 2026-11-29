@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { logError } from "../utils/logger";
+import { captureApiPayloadError } from "./shiftTypePayloadLog";
 
 interface AppError extends Error {
   status?: number;
@@ -13,7 +14,9 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
-  logError("unhandled_request_error", err, req.request_id);
+  const context = "unhandled_request_error";
+  logError(context, err, req.request_id);
+  captureApiPayloadError(req, context, err);
 
   const status_code = err.status_code || err.status || 500;
   const is_production = process.env.NODE_ENV === "production";

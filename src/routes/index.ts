@@ -10,6 +10,7 @@ import appVersionPolicyRoutes from "./appVersionPolicyRoutes";
 import { checkDatabaseConnection } from "../config/database";
 import { checkRedisConnection } from "../config/redis";
 import { requireProfileSetupMiddleware } from "../middlewares/profileSetup";
+import { logShiftTypePayload, shift_type_update_path } from "../middlewares/shiftTypePayloadLog";
 
 const router = Router();
 
@@ -55,6 +56,7 @@ v1_router.use("/", appVersionPolicyRoutes);
 // Mount deviceRoutes here, before the broad calendar router auth/setup gates.
 v1_router.use("/", profileImageRoutes);
 v1_router.use("/", deviceRoutes);
+v1_router.put(shift_type_update_path, logShiftTypePayload);
 v1_router.use(requireProfileSetupMiddleware);
 v1_router.use("/schedules", scheduleRoutes);
 v1_router.use("/", calendarRoutes);

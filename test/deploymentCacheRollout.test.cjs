@@ -7,8 +7,6 @@ const repository_root = path.resolve(__dirname, "..");
 const deployment_files = [
   "deploy/compose.production.yaml",
   "deploy/compose.stage.yaml",
-  "deploy/config/feature-flags.production.env",
-  "deploy/config/feature-flags.stage.env",
   "deploy/shiftmate-deploy",
   "deploy/shiftmate-deploy-launcher",
   "deploy/shiftmate-bootstrap",
@@ -25,6 +23,29 @@ const present_deployment_files = deployment_files.filter((relative_path) =>
 function readRepositoryFile(relative_path) {
   return fs.readFileSync(path.join(repository_root, relative_path), "utf8");
 }
+
+test("환경별 feature flag config는 동일한 7개 boolean 키를 관리하고 본문 로그는 Stage에서 켠다", () => {
+  const common_keys = [
+    "WORK_SHIFT_CACHE_ENABLED",
+    "PUSH_JOB_ENQUEUE_ENABLED",
+    "PUSH_WORKER_ENABLED",
+    "API_DOCS_ENABLED",
+    "ACCOUNT_DELETION_ENABLED",
+    "ACCOUNT_DELETION_WORKER_ENABLED",
+  ];
+
+  for (const [environment, payload_logging] of [["production", false], ["stage", true]]) {
+    const entries = readRepositoryFile(`deploy/config/feature-flags.${environment}.env`)
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"))
+      .map((line) => {
+        assert.match(line, /^[A-Z0-9_]+=(true|false)$/);
+        return line.split("=");
+      });
+    assert.deepEqual(entries.map(([key]) => key), [...common_keys, "API_PAYLOAD_LOG_ENABLED"]);
+    assert.equal(Object.fromEntries(entries).API_PAYLOAD_LOG_ENABLED, String(payload_logging));
+  }
+});
 
 if (present_deployment_files.length === 0) {
   test.skip("배포 정적 테스트: 별도 배포 저장소로 이동한 파일이 현재 저장소에 없어 건너뜀", () => {});
@@ -116,31 +137,6 @@ if (present_deployment_files.length === 0) {
       compose.indexOf("\nnetworks:"),
     );
     assert.doesNotMatch(account_deletion_worker_block, /^    ports:/m);
-  });
-
-  test("환경별 feature flag config는 동일한 6개 boolean key만 관리한다", () => {
-    const expected_keys = [
-      "WORK_SHIFT_CACHE_ENABLED",
-      "PUSH_JOB_ENQUEUE_ENABLED",
-      "PUSH_WORKER_ENABLED",
-      "API_DOCS_ENABLED",
-      "ACCOUNT_DELETION_ENABLED",
-      "ACCOUNT_DELETION_WORKER_ENABLED",
-    ];
-
-    for (const relative_path of [
-      "deploy/config/feature-flags.production.env",
-      "deploy/config/feature-flags.stage.env",
-    ]) {
-      const entries = readRepositoryFile(relative_path)
-        .split("\n")
-        .filter((line) => line && !line.startsWith("#"))
-        .map((line) => {
-          assert.match(line, /^[A-Z0-9_]+=(true|false)$/);
-          return line.split("=")[0];
-        });
-      assert.deepEqual(entries, expected_keys);
-    }
   });
 
   test("Apple secret은 feature flag 없이 API와 탈퇴 worker에 mount되고 배포 전에 검증된다", () => {

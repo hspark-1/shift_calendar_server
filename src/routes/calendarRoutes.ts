@@ -20,6 +20,7 @@ import {
   deleteShiftType,
 } from "../controllers/calendarController";
 import { authMiddleware } from "../middlewares/auth";
+import { shift_type_update_path } from "../middlewares/shiftTypePayloadLog";
 import { invalid_shift_alarm_settings, shift_alarm_field_validators } from "../types/shiftAlarmSettings";
 
 const router = Router();
@@ -291,7 +292,7 @@ router.post(
 );
 
 router.put(
-  "/shift-types/:shift_type_id",
+  shift_type_update_path,
   [
     ...validateShiftAlarmSettings(),
     body("code")

@@ -4,6 +4,7 @@ import { User } from "../models";
 import * as calendarService from "../services/calendarService";
 import * as shiftTemplateService from "../services/shiftTemplateService";
 import { logError } from "../utils/logger";
+import { captureApiPayloadError } from "../middlewares/shiftTypePayloadLog";
 import { createWorkShiftEtag } from "../services/workShiftMonthCacheService";
 import {
   invalid_shift_alarm_settings,
@@ -1419,7 +1420,9 @@ export async function updateShiftType(
       data: result,
     });
   } catch (error: any) {
-    logError("calendar_update_shift_type_failed", error, req.request_id);
+    const context = "calendar_update_shift_type_failed";
+    logError(context, error, req.request_id);
+    captureApiPayloadError(req, context, error);
     if (error.message === "SHIFT_TYPE_NOT_FOUND") {
       res.status(404).json({
         success: false,

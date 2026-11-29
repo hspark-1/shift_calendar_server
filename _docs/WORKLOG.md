@@ -4,6 +4,19 @@
 
 ## 2026-11-30
 
+### [DONE] 근무 타입 수정 5xx 본문 로그 구현
+
+- 목적 — Grafana에서 근무 타입 수정 실패의 정제된 입력·응답·내부 오류를 요청 ID로 대조한다.
+- 변경과 영향 — JSON 파싱 후 대상 PUT에 수집을 등록한다. 응답이 JSON 5xx로 완료되면 본문별 2 KiB 상한을 적용해 한 줄을 출력한다. 컨트롤러와 공통 핸들러는 등록된 SQLSTATE의 오류 요약을 같은 요청에 저장한다. 앱 응답 계약과 DB 스키마는 그대로 적용한다. [수집 미들웨어](../src/middlewares/shiftTypePayloadLog.ts), [ADR-0056](DECISIONS.md#adr-0056-근무-타입-수정의-json-5xx-본문을-stage에서-기록)
+- 배포 변경 — 플래그는 기본 `false`, Stage `true`, Center `false`다. 비공개 배포 스크립트의 키 검증과 환경 파일 정리, 두 배포 가이드 변경을 `deploy/main` 기준 임시 사본에 반영했다.
+- 테스트 — 실제 Express HTTP 경로에서 Sequelize FK 오류와 공통 오류, 동시 요청의 로그 대조, 허용 필드, 민감 값 제외, 503, 2xx·4xx·파싱 오류·비대상·플래그 OFF·비JSON·연결 중단, 2 KiB 상한과 출력 오류를 확인했다. 비공개 배포 구성을 합친 사본에서 220개 통과, 18개 건너뜀이다. 공개 develop 전체 테스트에서 158개 통과, 18개 건너뜀, 기존 Apple 배포 파일·문서 검사 3개 실패다. 배포 플래그의 누락·중복·잘못된 값 거부와 `.env` 중복 제거도 확인했다. [HTTP 테스트](../test/shiftTypePayloadLog.test.cjs), [Stage 검증과 조회](PROJECT_CONTEXT.md#stage-근무-타입-수정-5xx-본문-로그)
+- 롤백 — Stage의 `API_PAYLOAD_LOG_ENABLED`를 `false`로 적용하고 API 컨테이너를 재생성한다. 기존 이벤트는 Loki 보존 정책을 따른다.
+
+### [TODO] Stage 본문 로그 배포와 Loki 인수
+
+- Stage API health는 확인했다. 기존 자동 배포는 Stage와 Center 이미지를 함께 갱신하며, 현재 SSH 계정은 Stage 배포 설정에 쓰기 권한이 없다.
+- Stage 단독으로 새 이미지를 적용할 수 있는 배포 권한과 경로를 확보한 뒤 테스트 요청의 HTTP 응답과 `X-Request-ID`, Loki 본문·오류·접근 로그를 대조한다. 로그량·응답 지연·민감 값 비노출을 검증하고 운영 적용 범위와 보존 기간을 결정한다.
+
 ### [DONE] 모든 근무 배정 삭제 후 시간 해제 500 수정
 
 - 목적 — 근무 타입의 시간을 해제할 때 삭제 처리된 근무표의 `schedule_id` 참조를 유지하고 500을 해결한다.

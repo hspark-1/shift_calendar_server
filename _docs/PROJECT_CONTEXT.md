@@ -435,7 +435,7 @@ test/
 - **`src/middlewares/requestContext.ts` 역할**: 유효한 `X-Request-ID`를 이어받거나 UUID를 생성하고 응답 헤더와 `req.request_id`로 전파
 - **`src/middlewares/rateLimit.ts` 역할**: 로그인/OAuth/토큰 갱신 요청을 IP 기준으로 인스턴스별 제한
 - **`src/middlewares/validateRequest.ts` 역할**: 인증 route의 `express-validator` 결과를 공통 400 응답으로 변환
-- **`src/utils/logger.ts` 역할**: 오류 객체 전체, stack, request/response/config를 직렬화하지 않고 context, Request ID, 오류 이름/코드/HTTP 상태만 기록
+- **`src/utils/logger.ts` 역할** — context, 요청 ID, 오류 이름·코드·HTTP 상태 등 기존 필드와 등록된 SQLSTATE의 고정 메시지를 기록한다. `summarizeError()`는 Sequelize의 `parent`, `original`, 최상위 오류 순서로 등록된 코드를 확인한다. 제약조건은 선택된 오류 객체에서 읽고 DDL과 일치하는 이름만 내보낸다.
 - **의존성**: Express Request/Response, Node.js `crypto`, 공통 환경변수 파서
 - **사용 예**: 인증 컨트롤러에서 `logError("auth_login_failed", error, req.request_id)` 호출
 
@@ -1061,7 +1061,7 @@ catch (error) {
 
 #### Structured Logging
 
-- 애플리케이션 오류 로그는 JSON 형식으로 `context`, `request_id`, `error_name`, `error_code`, `http_status`만 기록
+- 애플리케이션 오류 로그는 JSON 형식으로 `context`, `request_id`, `error_name`, `error_code`, `http_status` 등 허용된 필드와 등록된 DB 오류의 고정 `error_message`를 기록
 - `X-Request-ID`가 영문/숫자/`_`/`-` 1~64자이면 이어받고, 아니면 UUID 신규 생성
 - 모든 HTTP access log에 `request_id` 포함
 - access log는 query string, request body, Authorization, referrer를 기록하지 않음
@@ -1076,9 +1076,27 @@ catch (error) {
 - **Google 인증 로그**: `logGoogleAuthEvent()`는 request_id/action/result/error_code/duration, 성공 시 내부 user_id/is_new_user만 기록하고 ID Token/email/sub/claim은 기록하지 않음
 - **Kakao 인증 로그**: `logKakaoAuthEvent()`는 request_id/action/result/error_code/duration과 내부 user_id/is_new_user만 기록하며 Access Token/email/Kakao ID/App ID/외부 응답 원문은 받지 않음
 
+#### Stage 근무 타입 수정 5xx 본문 로그
+
+- `src/middlewares/shiftTypePayloadLog.ts`는 Express의 `res.json()`과 `finish`, 기존 알람 필드 검증기 및 `summarizeError()`를 사용한다. `src/routes/index.ts`에서 요청 ID 설정과 본문 파싱 이후, 프로필·인증 확인 전에 `PUT /api/v1/shift-types/:shift_type_id`에 등록한다. `updateShiftType`과 공통 오류 핸들러는 활성 요청에서만 내부 오류 요약을 저장한다.
+- 완료된 JSON 5xx마다 stdout에 `event=api_payload`를 한 줄 기록한다. `request_id`, `method`, `route`, `status`, `request_body`, `response_body`, `error_context`, `error_message`를 포함하며 등록된 SQLSTATE에는 `db_sqlstate`와 허용된 경우 `db_constraint`를 추가한다. 예외를 분류할 수 없으면 `error_message`는 `null`이다.
+- 시작·종료 시간은 `omitted`, `null`, `empty`, `provided` 중 하나로 기록한다. 전달된 알람 값은 각 필드의 타입·범위 검증을 거친다. 응답은 `success`와 알려진 공개 오류 코드·고정 문구를 허용한다. 시간 원값, 이름·코드, 토큰, 헤더, 사용자 식별자, PostgreSQL 원문·SQL·바인딩·스택과 응답의 데이터·검증 오류 배열은 제외한다.
+- 정제한 본문별 UTF-8 JSON 상한은 2 KiB다. 크기 초과나 정제·직렬화 실패 시 해당 본문은 `null`이고 `request_body_omitted` 또는 `response_body_omitted`가 `true`다. 2xx·4xx, 파싱 단계 오류, 비JSON 응답과 응답 완료 전 연결 중단은 수집 범위에서 제외한다.
+- 로컬 사용 예는 `npm run build && node --test test/shiftTypePayloadLog.test.cjs`다. 이 테스트는 실제 Express 앱과 로컬 HTTP, 모의 사용자·근무 타입 서비스 및 Sequelize 오류를 사용한다.
+- Stage에 적용한 뒤 실행 중인 API의 플래그를 확인하고, 승인된 테스트 계정에서 대상 PUT의 5xx 응답을 받아 `X-Request-ID`로 아래 로그를 대조한다. Stage FK 재현은 전용 테스트 데이터로 안전하게 가능한 경우에만 수행한다. 테스트용 민감 문자열의 비노출과 집계 로그량·응답 지연을 확인한 뒤 운영 적용 범위와 보존 기간을 결정한다.
+
+Grafana Explore에서 Loki를 선택하고 요청 시각을 포함하는 범위로 조회한다.
+
+```logql
+{environment="staging"} | json | event="api_payload" | request_id="<요청 ID>"
+{environment="staging"} |= "<요청 ID>"
+```
+
+첫 쿼리는 본문 이벤트를 찾고 두 번째 쿼리는 Morgan 접근 로그와 기존 오류 로그를 함께 찾는다. `request_id`는 JSON 필드이며 Loki 스트림 라벨에는 추가하지 않는다. 수집을 중단하려면 Stage 플래그를 `false`로 적용하고 API 컨테이너를 재생성한다. 이미 수집한 이벤트에는 기존 Loki 보존 정책을 적용한다.
+
 ### 3.8 환경변수 표
 
-> 로컬·테스트에서는 `.env`/프로세스 환경을 사용합니다. Stage/Center의 boolean feature flag 6개는 홈서버 `.env`에서 직접 관리하지 않고 `deploy/config/feature-flags.{stage,production}.env`를 Git 정본으로 사용합니다.
+> 로컬·테스트에서는 `.env`와 프로세스 환경을 사용합니다. Stage·Center의 boolean feature flag 7개는 `deploy/config/feature-flags.{stage,production}.env`를 Git 정본으로 사용합니다.
 
 #### 필수 환경변수
 
@@ -1140,6 +1158,7 @@ catch (error) {
 | `GROUP_INVITATION_TTL_DAYS`           | 그룹 초대 만료 일수                      | `7`                            |
 | `GROUP_CALENDAR_MAX_RANGE_DAYS`       | 그룹 캘린더 양 끝 포함 최대 일수         | `100`                          |
 | `API_DOCS_ENABLED`                    | `/api-docs`와 원본 OpenAPI 노출          | `false`                        |
+| `API_PAYLOAD_LOG_ENABLED`              | 근무 타입 수정의 JSON 5xx 본문 로그     | `false`, Stage만 `true`       |
 | `PUSH_JOB_ENQUEUE_ENABLED`            | 신규 지원 알림의 push job 생성           | `false`                        |
 | `PUSH_WORKER_ENABLED`                 | Push Worker claim/전송 활성화            | `false`                        |
 | `PUSH_APP_ENVIRONMENT`                | 기기·자격 증명 환경 (`STAGE`/`PROD`)     | 환경별 필수                    |
@@ -1596,7 +1615,7 @@ curl --fail http://127.0.0.1:3000/health
   - `.github/workflows/rollback-production.yml`: 기존 commit SHA 이미지를 Stage와 Center에 함께 재배포
   - `deploy/compose.production.yaml`: Blue/Green API 6개, cache/Push/회원 탈퇴 worker 각 2개, singleton Redis, Firebase secret과 API·탈퇴 worker용 Apple secret을 정의하며 main 배포마다 `/opt/shiftmate/compose.yaml`로 검증·원자 동기화되는 Center base Compose 정본
   - `deploy/compose.stage.yaml`: Stage API 3201, Redis, cache/Push/회원 탈퇴 worker, Firebase secret과 API·탈퇴 worker용 Apple secret을 정의하며 main 배포마다 `/opt/shiftmate-stage/compose.yaml`로 검증·원자 동기화되는 Stage base Compose 정본
-  - `deploy/config/feature-flags.production.env`, `feature-flags.stage.env`: 비밀값 없는 6개 boolean flag의 환경별 Git 정본. `deploy/shiftmate-deploy-launcher`, `deploy/shiftmate-deploy`와 두 Compose에 의존하며 main 배포마다 각 홈서버 project의 `feature-flags.env`로 검증·원자 동기화됩니다. 기능 활성화 예시는 Stage 파일의 대상 key만 `true`로 변경해 배포·검증한 뒤 별도 commit에서 Production 파일을 변경하는 방식입니다.
+  - `deploy/config/feature-flags.production.env`, `feature-flags.stage.env`는 비밀값 없는 7개 boolean flag의 환경별 Git 정본입니다. `deploy/shiftmate-deploy-launcher`, `deploy/shiftmate-deploy`와 두 Compose에 의존하며 main 배포마다 각 홈서버 project의 `feature-flags.env`로 검증·원자 동기화됩니다. 본문 로그의 초기 설정은 Stage `true`, Center `false`입니다.
   - `deploy/stage.deploy.env.example`: 홈서버 Stage API/cache worker/push worker/회원 탈퇴 worker/Redis 서비스명과 외부 health URL의 root 전용 설정 예시
   - `deploy/shiftmate-deploy`: 하나의 이미지 digest를 Stage API/세 worker에 먼저 적용한 뒤 Center 비활성 색상 API/세 worker에 배포하고, 전체 health 검사·Nginx 전환·통합 실패 복원 수행
   - `deploy/shiftmate-bootstrap`: 기존 운영 구성을 Blue/Green으로 전환하는 최초 1회용 스크립트
@@ -1616,7 +1635,7 @@ curl --fail http://127.0.0.1:3000/health
 - **Stage 복구 원칙**: 기존 Stage readiness 실패는 컨테이너 상태·최근 로그를 남기는 진단 신호이며 새 이미지 적용을 차단하지 않음. 새 Stage API readiness와 세 worker health는 적용 후 필수 gate로 유지하고 실패 시 이전 override를 복원
 - **Compose profile 검증**: Center API 6개와 worker 6개는 모두 `blue` 또는 `green` profile에 속하므로 전체 구성 검사에는 두 profile을 명시
 - **Runner 권한 계약**: sudoers는 `/usr/local/sbin/shiftmate-deploy-launcher`만 허용. launcher는 고정 repository/actor/workspace, exact source SHA, 배포 엔진·두 Compose·두 flag config의 Git tree mode/blob과 불변 GHCR commit 이미지를 거부 우선 방식으로 검증하고 root 임시 번들만 실행
-- **배포 config 적용 계약**: main의 `deploy/compose.{production,stage}.yaml`과 `deploy/config/feature-flags.{production,stage}.env`를 root 소유 홈서버 Compose/`feature-flags.env`로 검증 후 원자 동기화합니다. flag config는 정확한 6개 key와 `true|false`만 허용하며, 탈퇴 API 활성·worker 비활성 조합은 거절합니다. 최초 전환 시 `.env`의 동일 key line을 값 노출 없이 자동 제거하며, 전체 배포 실패 시 두 Compose·두 flag config·정리 전 `.env`를 함께 복원합니다. `.deploy.env`, secret 값과 DB는 자동 변경하지 않습니다.
+- **배포 config 적용 계약** — main의 `deploy/compose.{production,stage}.yaml`과 `deploy/config/feature-flags.{production,stage}.env`를 root 소유 홈서버 Compose/`feature-flags.env`로 검증 후 원자 동기화합니다. flag config는 정확한 7개 key와 `true|false`만 허용하며, 탈퇴 API 활성·worker 비활성 조합은 거절합니다. 새 플래그는 비공개 `deploy/shiftmate-deploy`의 키 검사·중복 제거와 함께 반영해야 합니다. 최초 전환 시 `.env`의 동일 key line을 값 노출 없이 자동 제거하며, 전체 배포 실패 시 두 Compose·두 flag config·정리 전 `.env`를 함께 복원합니다. `.deploy.env`, secret 값과 DB는 자동 변경하지 않습니다.
 - **Stage image 적용 계약**: 자동 동기화된 Stage base Compose에 root 관리 `compose.deploy.yaml`을 합성해 API/cache worker/push worker/회원 탈퇴 worker image만 불변 digest로 덮어씀
 - **Firebase secret 계약**: service account JSON은 Git·이미지·`.env`에서 제외하고 Compose project의 `./secrets/firebase.json`을 Push Worker의 `/run/secrets/firebase.json`에만 read-only file bind mount하며 `/dev/null` fallback을 허용하지 않음. image는 non-root `node`로 실행되므로 호스트 secret 디렉터리 `0700`으로 탐색을 제한하고 파일은 container가 읽을 수 있는 `0444`로 고정
 - **Apple secret 계약**: base Compose가 `.p8`을 API와 회원 탈퇴 worker의 `/run/secrets/apple_signin.p8`에 항상 mount합니다. cache/push worker에는 mount하지 않으며 AES key는 환경별 `.env` secret으로 관리합니다.
