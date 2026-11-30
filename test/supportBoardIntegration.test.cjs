@@ -49,6 +49,8 @@ const ops = require("../dist/services/supportBoardOperationsService");
 const root = path.join(__dirname, "..");
 const migration = fs.readFileSync(path.join(root, "migrations/add_support_board.sql"), "utf8");
 const other_category_migration = fs.readFileSync(path.join(root, "migrations/add_support_board_other_category.sql"), "utf8");
+const operator_migration = fs.readFileSync(path.join(root, "migrations/add_support_board_operator_accounts.sql"), "utf8");
+const operator_registration = fs.readFileSync(path.join(root, "migrations/register_support_board_operator.sql"), "utf8");
 const schema = fs.readFileSync(path.join(root, "migrations/final_schema.sql"), "utf8").replace(/^\\set .*$/gm, "");
 const original_categories = ["BUG_REPORT", "USAGE_QUESTION", "FEATURE_REQUEST"];
 const client = new Client({
@@ -125,7 +127,7 @@ async function getCategoryCheck() {
 
 test.before(async () => {
   await client.connect();
-  const ordered_migrations = migration + "\n" + other_category_migration;
+  const ordered_migrations = [migration, other_category_migration, operator_migration].join("\n");
   assert.ok(schema.endsWith(ordered_migrations));
   await client.query(schema);
   const existing = await client.query("SELECT to_regclass('support_posts') AS table_name");
@@ -165,6 +167,7 @@ test.before(async () => {
   const postsById = (rows) => new Map(rows.map((row) => [row.post_id, row]));
   assert.deepEqual(postsById(retained.rows), postsById(legacy_posts));
   await assert.rejects(insertCategoryFixture(legacy_owner, "UNKNOWN"), { code: "23514" });
+  await client.query(operator_migration);
 
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -484,4 +487,170 @@ test("기타 문의를 저장하고 공개·내 문의 필터, 상세와 커서�
   assert.deepEqual(filters.find((filter) => filter.name === "category").schema.enum, expected_categories);
   assert.deepEqual(docs.components.schemas.SupportBoardPost.properties.category.enum, expected_categories);
   assert.deepEqual(docs.components.schemas.SupportBoardCreatePost.properties.category.enum, expected_categories);
+});
+
+test("활성 UUID로 등록한 전용 DB 역할이 CLI 명령을 실행하고 탈퇴 시 등록이 해제된다", async (t) => {
+  const account_uuid = await seedUser();
+  const another_account = await seedUser();
+  const owner = await seedUser();
+  const viewer = await seedUser();
+  await accept(owner);
+  const post_id = (await post(owner, "운영자 전용 역할 검증", "BOARD")).data.post_id;
+  const role = `support_ops_${randomUUID().replaceAll("-", "")}`;
+  const password = "dedicated-support-ops-fixture";
+  await client.query(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}'`);
+
+  const dedicated = new Client({
+    host: process.env.DB_HOST, port: Number(process.env.DB_PORT), database: process.env.DB_NAME,
+    user: role, password, ssl: false,
+  });
+  t.after(async () => {
+    await dedicated.end();
+    await client.query(`DROP OWNED BY "${role}"`);
+    await client.query(`DROP ROLE "${role}"`);
+  });
+  await dedicated.connect();
+  await assert.rejects(dedicated.query("SELECT public.support_lock_active_post_author($1)", [post_id]), { code: "42501" });
+
+  const provision = (uuid) => client.query(operator_registration
+    .replace("constant uuid := '00000000-0000-0000-0000-000000000000'", `constant uuid := '${uuid}'`)
+    .replace("constant text := 'os_login_name'", `constant text := '${os.userInfo().username.replaceAll("'", "''")}'`)
+    .replace("constant text := 'shiftmate_support_ops'", `constant text := '${role}'`));
+  await assert.rejects(provision(randomUUID()), /must belong to an active app account/);
+  await provision(account_uuid);
+  const getRegistration = async () => (await client.query(
+    "SELECT operator_id, operator_user_id FROM public.support_board_operators WHERE db_role = $1", [role],
+  )).rows[0];
+  const registration = await getRegistration();
+  assert.equal(registration.operator_user_id, account_uuid);
+  assert.notEqual(registration.operator_id, account_uuid);
+  await provision(account_uuid);
+  assert.deepEqual(await getRegistration(), registration);
+  await assert.rejects(provision(another_account), /already registered to another app account/);
+
+  function command(argv, input) {
+    const result = spawnSync(process.execPath, [path.join(root, "dist/scripts/supportBoardOps.js"), ...argv], {
+      encoding: "utf8", input, env: { ...process.env, DB_USER: role, DB_PASSWORD: password },
+    });
+    assert.equal(result.status, 0, `${argv[0]}: ${result.stderr}`);
+    return JSON.parse(result.stdout);
+  }
+
+  assert.ok(command(["queue"]).queue.some((item) => item.post_id === post_id));
+  assert.equal(command(["inspect", post_id]).post.post_id, post_id);
+  command(["review", post_id, "REVIEWED"]);
+  command(["approve", post_id, "REVIEWED"]);
+  const { reply_id } = command(["reply", post_id, "BOARD"], "공개 답변");
+  assert.equal((await api(viewer, `/posts/${post_id}`)).data.replies.items[0].reply_id, reply_id);
+  const reported = await report(viewer, post_id, "OFFICIAL_REPLY", reply_id);
+  assert.equal(reported.status, 200);
+  command(["resolve-report", reported.data.report_id, "RESOLVED", "REVIEWED"]);
+  command(["hide-reply", post_id, reply_id, "ABUSE"]);
+  command(["restrict", post_id, "1", "SPAM"]);
+  command(["unrestrict", post_id, "REVIEWED"]);
+
+  await assert.rejects(dedicated.query("SELECT email FROM public.users"), { code: "42501" });
+  await assert.rejects(dedicated.query("UPDATE public.users SET account_status = 'ACTIVE'"), { code: "42501" });
+  await assert.rejects(dedicated.query("UPDATE public.support_board_operators SET enabled = true"), { code: "42501" });
+  await assert.rejects(dedicated.query("DELETE FROM public.support_moderation_actions"), { code: "42501" });
+
+  await client.query(
+    "UPDATE public.users SET account_status='DELETION_PENDING', deletion_requested_at=now() WHERE user_id=$1", [account_uuid],
+  );
+  assert.throws(() => command(["queue"]), /SUPPORT_OPERATOR_REQUIRED/);
+  await client.query("DELETE FROM public.users WHERE user_id = $1", [account_uuid]);
+  assert.equal(await getRegistration(), undefined);
+  assert.throws(() => command(["queue"]), /SUPPORT_OPERATOR_REQUIRED/);
+  const audit = await client.query("SELECT action FROM public.support_moderation_actions WHERE operator_id=$1", [registration.operator_id]);
+  assert.ok(audit.rows.some((entry) => entry.action === "APPROVE"));
+  assert.ok(audit.rows.some((entry) => entry.action === "REPLY"));
+});
+
+test("앱 운영자는 등록된 로그인 UUID로 문의를 읽고 공개 승인과 공식 답변을 처리한다", async () => {
+  const manager = await seedUser();
+  const owner = await seedUser();
+  const viewer = await seedUser();
+  const manager_operator_id = randomUUID();
+  await client.query(`
+    INSERT INTO support_board_operators (operator_id, operator_user_id, os_username, db_role)
+    VALUES ($1, $2, 'fixture-app-operator', 'fixture_cli_role')
+  `, [manager_operator_id, manager]);
+  await accept(owner);
+  const { post_id } = (await post(owner, "공개 승인 검토", "BOARD")).data;
+  const { post_id: private_id } = (await post(owner, "작성자와 운영자만", "PRIVATE")).data;
+  const directory = "/admin/posts";
+  const admin_post = `${directory}/${post_id}`;
+  const public_post = `/posts/${post_id}`;
+  const approve = (user_id, path = admin_post) => api(user_id, `${path}/approve`, { method: "POST" });
+  const reply = (user_id, audience, body, key = randomUUID(), path = admin_post) =>
+    api(user_id, `${path}/replies`, { method: "POST", key, body: { audience, body } });
+
+  assert.equal((await api(null, directory)).status, 401);
+  assert.deepEqual((await api(viewer, "/admin/access")).data, { can_manage: false });
+  assert.deepEqual((await api(manager, "/admin/access")).data, { can_manage: true });
+  for (const denied of [
+    await api(viewer, directory),
+    await api(owner, admin_post),
+    await approve(viewer),
+    await reply(owner, "OWNER_ONLY", "비운영자의 답변"),
+  ]) {
+    assert.equal(denied.status, 403);
+    assert.equal(denied.error.code, "SUPPORT_OPERATOR_REQUIRED");
+  }
+  const page = (await api(manager, `${directory}?scope=queue&limit=1`)).data;
+  assert.equal(page.items[0].post_id, private_id);
+  const next = await api(manager, `${directory}?scope=queue&limit=1&cursor=${page.next_cursor}`);
+  assert.equal(next.data.items[0].post_id, post_id);
+  assert.equal((await api(manager, `${directory}?scope=all&cursor=${page.next_cursor}`)).status, 400);
+
+  const before = (await api(manager, admin_post)).data;
+  assert.equal(before.post.body, "문의 본문");
+  assert.equal(before.post.publication_status, "PENDING");
+  assert.equal(before.post.author_user_id, undefined);
+  assert.equal((await api(viewer, public_post)).status, 404);
+  assert.equal((await approve(manager, `${directory}/${private_id}`)).error.code, "SUPPORT_STATE_CONFLICT");
+  assert.equal((await reply(manager, "BOARD", "공개 전 답변")).error.code, "SUPPORT_STATE_CONFLICT");
+  process.env.SUPPORT_BOARD_MODE = "READ_ONLY";
+  assert.equal((await api(manager, admin_post)).status, 200);
+  assert.equal((await approve(manager)).error.code, "SUPPORT_BOARD_READ_ONLY");
+  assert.equal((await reply(manager, "OWNER_ONLY", "읽기 모드의 답변")).error.code, "SUPPORT_BOARD_READ_ONLY");
+  process.env.SUPPORT_BOARD_MODE = "OPEN";
+
+  const reply_key = randomUUID();
+  const saved = await Promise.all([
+    reply(manager, "OWNER_ONLY", "비공개 공식 답변", reply_key),
+    reply(manager, "OWNER_ONLY", "비공개 공식 답변", reply_key),
+  ]);
+  assert.ok(saved.every((result) => result.status === 201), JSON.stringify(saved));
+  assert.equal(saved[0].data.reply_id, saved[1].data.reply_id);
+  assert.equal((await reply(manager, "OWNER_ONLY", "다른 답변", reply_key)).error.code, "SUPPORT_IDEMPOTENCY_CONFLICT");
+  assert.equal((await api(owner, public_post)).data.replies.items.length, 1);
+  assert.equal((await api(viewer, public_post)).status, 404);
+
+  assert.equal((await approve(manager)).status, 200);
+  assert.equal((await approve(manager)).status, 200);
+  assert.equal((await reply(manager, "BOARD", "fixture-blocked-phrase")).error.code, "SUPPORT_CONTENT_REVIEW_REQUIRED");
+  const published_reply = await reply(manager, "BOARD", "공개 공식 답변");
+  assert.equal(published_reply.status, 201);
+  const public_thread = (await api(viewer, public_post)).data;
+  assert.deepEqual(public_thread.replies.items.map((item) => item.reply_id), [published_reply.data.reply_id]);
+  assert.equal((await api(manager, admin_post)).data.replies.length, 2);
+  assert.equal((await api(manager, `${directory}?scope=queue`)).data.items.some((item) => item.post_id === post_id), false);
+  assert.equal((await api(manager, `${directory}?scope=all`)).data.items.some((item) => item.post_id === post_id), true);
+
+  const audit = await client.query(`
+    SELECT action, count(*)::int AS count FROM support_moderation_actions
+    WHERE operator_id = $1 GROUP BY action ORDER BY action
+  `, [manager_operator_id]);
+  assert.deepEqual(audit.rows, [{ action: "APPROVE", count: 1 }, { action: "REPLY", count: 2 }]);
+  await api(owner, `/posts/${private_id}`, { method: "DELETE" });
+  assert.equal((await api(manager, `${directory}/${private_id}`)).status, 404);
+  await client.query("UPDATE support_board_operators SET enabled = false WHERE operator_user_id = $1", [manager]);
+  assert.deepEqual((await api(manager, "/admin/access")).data, { can_manage: false });
+  assert.equal((await api(manager, admin_post)).status, 403);
+  assert.equal((await reply(manager, "OWNER_ONLY", "권한 회수 후 답변")).status, 403);
+
+  const docs = await (await fetch(`${base}/api-docs/openapi.json`)).json();
+  assert.ok(docs.paths["/support-board/admin/posts/{post_id}/approve"].post.responses["403"]);
+  assert.ok(docs.paths["/support-board/admin/posts/{post_id}/replies"].post.responses["201"]);
 });

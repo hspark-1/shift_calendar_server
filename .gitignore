@@ -112,3 +112,5 @@ __pycache__/
 !migrations/add_shift_type_alarm_settings.sql
 !migrations/add_support_board.sql
 !migrations/add_support_board_other_category.sql
+!migrations/add_support_board_operator_accounts.sql
+!migrations/register_support_board_operator.sql

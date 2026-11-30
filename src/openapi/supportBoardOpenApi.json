@@ -74,6 +74,453 @@
         }
       }
     },
+    "/support-board/admin/access": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "내 게시판 운영 권한 확인",
+        "description": "로그인 계정에 활성 운영자 등록이 있는지 반환합니다.",
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "can_manage"
+                      ],
+                      "properties": {
+                        "can_manage": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/admin/posts": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "운영자 문의 목록",
+        "description": "운영자 UUID가 필요합니다. 활성 작성자의 철회되지 않은 문의를 최신 접수순으로 읽습니다. queue는 처리 대기, all은 전체입니다.",
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardPostPage"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queue",
+                "all"
+              ],
+              "default": "queue"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/support-board/admin/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "운영자 문의 상세",
+        "description": "운영자 UUID가 필요합니다. 작성자가 활성 상태인 문의의 본문과 숨겨지지 않은 최근 답변 100개를 반환합니다.",
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "post",
+                        "replies",
+                        "has_older_replies"
+                      ],
+                      "properties": {
+                        "post": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/SupportBoardPost"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "body"
+                              ],
+                              "properties": {
+                                "body": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "replies": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SupportBoardReply"
+                          }
+                        },
+                        "has_older_replies": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/support-board/admin/posts/{post_id}/approve": {
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "게시글 공개 승인",
+        "description": "OPEN 모드와 운영자 UUID가 필요합니다. 공개 대기 글에 기존 공개 내용 검사를 수행합니다. 이미 공개된 글에 대한 재요청은 성공합니다.",
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "post_id"
+                      ],
+                      "properties": {
+                        "post_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/support-board/admin/posts/{post_id}/replies": {
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "공식 답변 작성",
+        "description": "OPEN 모드와 운영자 UUID가 필요합니다. BOARD는 공개된 게시글에서만 사용할 수 있습니다. 같은 키와 내용은 같은 답변을 반환합니다.",
+        "responses": {
+          "201": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "reply_id"
+                      ],
+                      "properties": {
+                        "reply_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body",
+                  "audience"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": [
+                      "OWNER_ONLY",
+                      "BOARD"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/support-board/terms-acceptances": {
       "post": {
         "tags": [

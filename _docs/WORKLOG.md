@@ -4,6 +4,28 @@
 
 ## 2026-11-30
 
+### [TODO] 앱 게시판 관리 배포
+
+- 목적 — 활성 계정 UUID의 문의 조회·공개 승인·공식 답변 기능을 Stage와 Center에 적용한다.
+- 사전 점검 — Stage와 Center에서 API 역할로 읽기 전용 조회를 실행했다. 각 환경에서 활성 운영자 1건과 승인·답변 권한을 확인했으며 게시판은 `OPEN`이다. 적용된 스키마와 UUID 등록을 재사용한다.
+
+### [DONE] 앱에서 고객 지원 게시판 운영
+
+- 목적 — 기존 로그인 계정의 UUID로 게시판 운영 권한을 확인하고 앱에서 문의 조회·공개 승인·공식 답변을 제공한다.
+- 변경·영향 — 기존 DB 운영자 등록을 재사용하는 관리 API를 추가했다. 등록 계정은 기존 Flutter 고객 지원에서 관리 화면을 열고, 처리 대기·전체 문의와 상세를 확인한다. OPEN에서 공개 승인과 작성자 전용·공개 공식 답변을 제공한다. 일반 게시판과 앱 인증 계약은 기존 경로를 따른다.
+- 파일 — [서버 라우터](../src/routes/supportBoardRoutes.ts)에서 `GET /admin/access`로 현재 역할을 확인한다. [운영 서비스](../src/services/supportBoardOperationsService.ts)는 JWT가 확인한 UUID, 기존 게시판 테이블과 Sequelize 트랜잭션을 사용한다. [OpenAPI](../src/openapi/supportBoardOpenApi.json)와 [운영 가이드](SUPPORT_BOARD_SERVER_GUIDE.md#앱에서-게시판-운영)에 경로와 모드를 기록했다.
+- 검증 — 격리 PostgreSQL 16 통합 9건 통과. 미등록 계정 거부, 권한 회수, 읽기 전용, 승인 전후 공개 범위, 공식 답변 공개 범위·중복 재시도, 기존 운영 CLI를 검증했다. 공개 develop 전체 회귀는 158건 통과, 19건 건너뜀, Apple 배포 관련 3건 실패이며 마지막 3건은 변경 전 HEAD에서 재현했다. [통합 테스트](../test/supportBoardIntegration.test.cjs)
+- 롤백 — 승인을 잠시 중단하려면 `READ_ONLY`, 운영자 권한을 회수하려면 등록의 `enabled=false`를 사용한다. 이전 서버 이미지로 돌아갈 때 기존 UUID 등록과 문의 데이터를 보존한다.
+- 다음 — Stage에서 실제 등록 계정과 일반 계정으로 인수 후 서버와 앱을 Center에 적용한다.
+
+### [DONE] 고객 지원 운영자 UUID 등록과 CLI 권한
+
+- 목적 — 기존 활성 계정 UUID로 운영자를 등록하고 전용 PostgreSQL 역할로 운영 명령을 실행할 수 있게 한다.
+- 변경과 영향 — 운영자 UUID FK와 작성자 행 잠금 함수를 추가했다. DBA용 등록 SQL은 계정 한 개를 OS 사용자·DB 로그인에 연결하고 게시판 검토에 필요한 권한을 부여한다. 사용자 탈퇴가 시작되면 해당 UUID의 CLI 인증을 차단하고 삭제 시 등록을 정리한다. [운영자 마이그레이션](../migrations/add_support_board_operator_accounts.sql) · [등록 SQL](../migrations/register_support_board_operator.sql) · [ADR-0060](DECISIONS.md#adr-0060-게시판-운영자를-활성-계정-uuid에-연결한다)
+- 검증 — PostgreSQL 16 통합 테스트 8개와 비공개 배포 구성을 합친 전체 회귀 220개 통과. 실제 전용 로그인으로 대기열·검토·공개 승인·답변·신고·접근 제한을 검증했고, 사용자 이메일 조회·사용자 수정·운영자 명부 수정·감사 삭제는 권한 오류였다. 재등록과 탈퇴 시 등록 해제도 확인했다.
+- 롤백 — 운영자 접근 회수는 DBA가 등록을 비활성화하고 해당 DB 로그인 권한을 회수한다. API 이미지 복구 시 확장 스키마를 보존하고 운영 명령은 최신 CLI 또는 이전 DBA 운영 경로를 사용한다.
+- 다음 — 대상 환경에 마이그레이션 적용 후 DBA가 실제 UUID·OS 사용자·전용 로그인으로 등록한다.
+
 ### [DONE] 고객 지원 게시글 기타 유형 추가
 
 - 목적 — Flutter의 게시판 분류·문의 작성에서 보내는 `OTHER`를 기존 게시글 API와 PostgreSQL에 추가한다.
@@ -27,6 +49,13 @@
 - 롤백 — `READ_ONLY` 또는 `OFF` 모드를 적용하고 필요하면 이전 API 이미지를 배포한다. 증분 스키마와 문의 데이터는 보존한다.
 - 다음 — Stage에서 약관·운영 권한·두 계정 인수를 진행한다. 공개 글 보존의 스토어 적용 여부와 개인정보 처리·보관 기준은 출시 전에 확인한다.
 
+### [DONE] 본문 로그 변경 Stage·Center 배포
+
+- 목적 — 사용자 요청에 따라 검증한 서버 이미지를 기존 자동 배포로 Stage와 Center에 적용한다.
+- 변경과 영향 — 공개 develop 커밋 `78b01f8`을 비공개 main에 병합하고 자동 배포를 완료했다. Stage API와 Center Blue API 3개에 같은 이미지를 적용했다. 본문 로그 플래그는 Stage `true`, Center `false`다.
+- 검증 — Actions의 validate·build·deploy가 성공했다. 양 환경의 외부 health와 readiness가 200이고 Redis는 ready다. 대상 PUT의 무인증 요청은 401이며 응답 헤더와 JSON의 요청 ID가 일치했다. Stage에서 해당 ID의 Loki 접근 로그 1건과 본문 이벤트 0건을 확인했다.
+- 롤백 — 이미지 복구에는 기존 통합 롤백 경로를 사용한다. Stage 본문 수집만 중단하려면 Stage 플래그를 `false`로 적용한다.
+
 ### [DONE] 근무 타입 수정 5xx 본문 로그 구현
 
 - 목적 — Grafana에서 근무 타입 수정 실패의 정제된 입력·응답·내부 오류를 요청 ID로 대조한다.
@@ -35,10 +64,10 @@
 - 테스트 — 실제 Express HTTP 경로에서 Sequelize FK 오류와 공통 오류, 동시 요청의 로그 대조, 허용 필드, 민감 값 제외, 503, 2xx·4xx·파싱 오류·비대상·플래그 OFF·비JSON·연결 중단, 2 KiB 상한과 출력 오류를 확인했다. 비공개 배포 구성을 합친 사본에서 220개 통과, 18개 건너뜀이다. 공개 develop 전체 테스트에서 158개 통과, 18개 건너뜀, 기존 Apple 배포 파일·문서 검사 3개 실패다. 배포 플래그의 누락·중복·잘못된 값 거부와 `.env` 중복 제거도 확인했다. [HTTP 테스트](../test/shiftTypePayloadLog.test.cjs), [Stage 검증과 조회](PROJECT_CONTEXT.md#stage-근무-타입-수정-5xx-본문-로그)
 - 롤백 — Stage의 `API_PAYLOAD_LOG_ENABLED`를 `false`로 적용하고 API 컨테이너를 재생성한다. 기존 이벤트는 Loki 보존 정책을 따른다.
 
-### [TODO] Stage 본문 로그 배포와 Loki 인수
+### [TODO] Stage 실제 5xx 본문 로그 인수
 
-- Stage API health는 확인했다. 기존 자동 배포는 Stage와 Center 이미지를 함께 갱신하며, 현재 SSH 계정은 Stage 배포 설정에 쓰기 권한이 없다.
-- Stage 단독으로 새 이미지를 적용할 수 있는 배포 권한과 경로를 확보한 뒤 테스트 요청의 HTTP 응답과 `X-Request-ID`, Loki 본문·오류·접근 로그를 대조한다. 로그량·응답 지연·민감 값 비노출을 검증하고 운영 적용 범위와 보존 기간을 결정한다.
+- Stage 배포와 401 접근 로그의 Loki 수집을 확인했다. 배포 직후 확인한 Stage API 로그에서 실제 본문 이벤트는 0건이었다.
+- 승인된 Stage 테스트 데이터에서 안전하게 발생한 5xx의 응답 `X-Request-ID`로 Loki 본문·오류·접근 로그를 대조한다. 집계 로그량, 처리 지연, 민감 값 비노출을 검증하고 운영 적용 범위와 보존 기간을 결정한다.
 
 ### [DONE] 모든 근무 배정 삭제 후 시간 해제 500 수정
 
@@ -47,6 +76,15 @@
 - 검증 — 새 통합 테스트는 수정 전 실제 HTTP 500을 재현했고 수정 후 시간 해제·재설정 모두 200을 확인했다. 시간 필드 초기화, 알람 설정, 삭제된 배정 3건의 `schedule_id` 참조와 삭제 시각도 검증했다. PostgreSQL 16 HTTP 통합 5건, PostgreSQL 16·Redis 7.4 캐시 통합 23건, TypeScript 빌드와 `git diff --check`를 통과했다. [통합 테스트](../test/shiftAlarmIntegration.test.cjs#L386)
 - 롤백 — 서비스·테스트·문서의 이번 변경을 함께 되돌린다. 데이터 복구 SQL은 필요하지 않으며 이전 서버로 전환하면 이 재현 조건에서 500이 다시 발생할 수 있다.
 - 배포 — 사용자 확인을 받아 공개 `develop`에 수정과 회귀 테스트를 반영한다. 비공개 `main`에 병합하고 기존 Stage·운영 자동 배포로 반영 상태를 확인한다.
+
+### [TODO] Stage SSH 터널 로컬 디버그 실행 복구
+
+- 목적 — VS Code Stage 디버그 구성에서 API가 시작되지 않는 원인을 재현하고 해결한다.
+- 원인 — 번호 인증 도입 이후 API는 PostgreSQL 연결 전에 `PHONE_AUTH_FIREBASE_PROJECT_ID`와 `PHONE_VERIFICATION_HMAC_KEY_FILE`을 검사한다. 기존 `.env.stage.local`에 두 값이 빠져 있었고 ADC 경로도 읽을 수 없는 파일을 가리켰다. [서버 시작 순서](../src/index.ts#L160), [번호 인증 환경 검증](../src/config/phoneVerification.ts#L53)
+- 변경과 영향 — Git에서 제외된 `.env.stage.local`에 확인된 Stage 프로젝트와 기존 로컬 Stage ADC 파일 경로를 설정했다. 로컬 설정 파일을 소유자만 읽고 쓸 수 있게 했으며 [프로젝트 컨텍스트](PROJECT_CONTEXT.md#stage-자원을-사용하는-로컬-api-디버깅-원칙)에 키 설정과 검증 절차를 기록했다.
+- 검증 — ADC 파일 가독성과 프로젝트 일치, 기존 SSH 터널을 통한 PostgreSQL 연결과 API 시작 시 검사하는 컬럼·테이블을 읽기 전용으로 확인했다. 동일 Node 진입점을 다시 실행해 남은 시작 오류가 `PHONE_VERIFICATION_HMAC_KEY_FILE`임을 확인했다. `npm run build`와 `git diff --check`를 통과했다.
+- 대기 — 현재 SSH 계정에는 Stage 키 파일 읽기 권한이 없다. 로컬에 설치된 동일 Stage HMAC 키 파일 경로를 설정한 뒤 VS Code 디버그 구성과 두 health endpoint를 검증한다.
+- 롤백 — `.env.stage.local`의 이번 두 설정을 이전 상태로 되돌리고 프로젝트 문서의 추가 항목을 제거한다.
 
 ### [DONE] 근무 타입 수정 500의 외래 키 경로 정적 분석
 

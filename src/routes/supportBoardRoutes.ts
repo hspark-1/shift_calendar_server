@@ -12,6 +12,10 @@ import {
   getSupportCapabilities, getSupportPost, listSupportBlocks, listSupportPosts,
   listSupportReplies, reportSupportTarget, unblockSupportAuthor, withdrawSupportPost,
 } from "../services/supportBoardService";
+import {
+  findAppSupportOperator, listAppSupportPosts, moderateSupportPost, readAppSupportThread,
+  requireAppSupportOperator, sendOfficialSupportReply,
+} from "../services/supportBoardOperationsService";
 
 const router = Router();
 
@@ -52,6 +56,39 @@ const idempotency_key = validateUuid(header("Idempotency-Key"));
 
 router.get("/capabilities", supportAction((_req, user_id) => getSupportCapabilities(user_id)));
 router.use(gate());
+
+router.get("/admin/access", supportAction(async (_req, user_id) => ({
+  can_manage: Boolean(await findAppSupportOperator(user_id)),
+})));
+
+router.get("/admin/posts",
+  query("scope").optional().isString().bail().isIn(["queue", "all"]),
+  ...pagination, validateRequestMiddleware,
+  supportAction(async (req, user_id) => {
+    await requireAppSupportOperator(user_id);
+    return listAppSupportPosts(req.query.scope === "all" ? "all" : "queue", pageInput(req));
+  }));
+
+router.get("/admin/posts/:post_id", post_id, validateRequestMiddleware,
+  supportAction(async (req, user_id) => {
+    await requireAppSupportOperator(user_id);
+    return readAppSupportThread(req.params.post_id);
+  }));
+
+router.post("/admin/posts/:post_id/approve", gate(true), post_id, validateRequestMiddleware,
+  supportAction(async (req, user_id) => {
+    await requireAppSupportOperator(user_id);
+    await moderateSupportPost({ user_id }, req.params.post_id, "APPROVE", "REVIEWED");
+    return { post_id: req.params.post_id };
+  }));
+
+router.post("/admin/posts/:post_id/replies", gate(true), post_id, idempotency_key,
+  body("audience").isString().bail().isIn(["OWNER_ONLY", "BOARD"]),
+  textField("body", 2000), validateRequestMiddleware,
+  supportAction(async (req, user_id) => {
+    await requireAppSupportOperator(user_id);
+    return sendOfficialSupportReply({ user_id }, req.params.post_id, req.body.body, req.body.audience, requestKey(req));
+  }, 201));
 
 router.post("/terms-acceptances", gate(true),
   body("version").isString().bail().matches(support_terms_version_pattern),

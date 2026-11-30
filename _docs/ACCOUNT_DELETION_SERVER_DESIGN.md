@@ -206,7 +206,7 @@ worker는 provider task와 관리 이미지 원본·버전 삭제가 모두 완�
 7. 사용자 소유 event와 work shift를 삭제합니다.
 8. 사용자의 월 cache state/outbox와 shift template 하위 `schedule → type/version → template`을 삭제합니다.
 9. 수신 알림·push job·ShiftMate Refresh Token·OAuth authorization을 삭제합니다. 기기는 접수 시 user_id/푸시 연결을 해제했으므로 unbound 행이 남고 별도 30일 cleanup으로 정리합니다.
-10. `users`를 물리 삭제하고 요청을 `CACHE_PURGE_PENDING`으로 바꿉니다. 게시판 작성자 FK는 `SET NULL`을 적용하며 문의·답변은 보존합니다. 계정별 신고·차단·동의·영수증·한도·쓰기 제한은 FK로 정리합니다. [게시판 서버 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
+10. `users`를 물리 삭제하고 요청을 `CACHE_PURGE_PENDING`으로 바꿉니다. 게시판 작성자 FK는 `SET NULL`을 적용하며 문의·답변은 보존합니다. 계정별 신고·차단·동의·영수증·한도·쓰기 제한과 UUID에 연결된 운영자 등록은 FK로 정리합니다. 감사에는 별도 운영자 ID를 보존합니다. [게시판 서버 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
 
 그룹 OWNER 승계는 기존 `transferGroupOwner`와 동일하게 group row를 먼저 잠그는 순서를 지켜 그룹 역할 변경·초대 수락과의 교착/경합을 방지합니다. 이름이 들어간 notification `body`까지 제거하기 위해 관련 notification 전체를 삭제하며 payload 일부만 수정하지 않습니다.
 

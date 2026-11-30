@@ -6,6 +6,8 @@
 - 계정 탈퇴 시 게시글의 작성자 FK를 `NULL`로 바꾸고 공개 글과 공개 답변은 익명으로 보존한다. 비공개 범위는 계속 적용한다. 기본 모드는 `OFF`다. [API·파일 역할·로컬 검증·운영 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
 - `OPEN`에서 게시판 약관 버전과 URL 설정이 모두 비어 있으면 기존 공개 API origin에서 기본 이용규칙을 제공한다. 앱은 같은 약관 응답 구조로 첫 작성 전 동의를 받는다. [게시판 설정](SUPPORT_BOARD_SERVER_GUIDE.md#설정과-환경)
 - **Behavior change** 게시글 작성·조회·응답에 `OTHER`가 추가된다. 게시판이 기존에 설치된 DB에는 카테고리 CHECK 확장 SQL을 먼저 적용한다. [배포 순서와 롤백](SUPPORT_BOARD_SERVER_GUIDE.md#배포와-롤백)
+- 운영 CLI는 등록된 OS 사용자명과 DB 로그인 역할을 확인한다. UUID로 등록한 운영자는 활성 앱 계정이어야 하며 계정 삭제 시 등록이 정리된다. 등록 SQL은 전용 역할에 게시판 검토·답변 권한을 부여한다. [운영자 등록](SUPPORT_BOARD_SERVER_GUIDE.md#운영-cli)
+- 앱은 `/api/v1/support-board/admin/access`에서 활성 운영자 등록을 확인한다. 관리 API마다 JWT의 UUID를 다시 확인하고, 목록·상세와 OPEN 모드의 공개 승인·공식 답변을 제공한다. 다른 기능의 인증과 권한은 기존 흐름을 따른다. [앱에서 게시판 운영](SUPPORT_BOARD_SERVER_GUIDE.md#앱에서-게시판-운영)
 
 ## 자동 출근 알람 서버 계약 (2026-11-24)
 
@@ -1563,6 +1565,8 @@ node dist/workers/pushWorker.js --healthcheck
 - `scripts/dev-stage.cjs` 역할: SSH control socket과 nodemon의 수명주기 관리. 의존성: `--env-file`을 지원하는 Node.js, OpenSSH, 설치된 nodemon/ts-node. 사용 예: `npm run dev:stage`. DB schema·배포·실제 서버 설정은 변경하지 않는다.
 - 추가 설정: `STAGE_SSH_HOST`, `STAGE_SSH_USER`, `STAGE_SSH_KEY_PATH` 필수. `STAGE_SSH_PORT` 기본 22, `STAGE_DB_HOST` 기본 127.0.0.1, `STAGE_DB_PORT` 기본 5433. `DB_HOST=127.0.0.1`과 숫자 `DB_PORT`는 로컬 터널 입구이며 `STAGE_DB_*`는 SSH 서버가 연결할 DB 목적지다. 실제 접속 주소·키 경로는 `.env.stage.local`에만 둔다.
 - VS Code에서 사용할 때 로컬 `.vscode/launch.json`은 npm의 `run dev:stage`, `autoAttachChildProcesses=true`, `killBehavior=polite`로 구성할 수 있다. `.vscode/`는 Git 제외 대상으로 유지한다.
+- Stage DB를 사용하는 로컬 API도 시작 시 `PHONE_AUTH_FIREBASE_PROJECT_ID`와 `PHONE_VERIFICATION_HMAC_KEY_FILE`을 검사한다. `.env.stage.local`에 Stage 프로젝트 ID와 읽을 수 있는 로컬 Stage HMAC 키 파일 경로를 설정한다. ADC 파일을 사용한다면 `GOOGLE_APPLICATION_CREDENTIALS`에도 로컬 경로를 설정한다. 같은 DB를 쓰는 인스턴스끼리 Stage HMAC 키 집합을 공유해야 기존 인증 증명과 이벤트 재사용 차단이 호환된다. [번호 인증 설정과 키 회전](FIREBASE_PHONE_AUTH_SERVER_GUIDE.md#설정migration키-회전)
+- nodemon에서 `server_start_failed`가 보이면 `environment_variable`에 기록된 설정을 확인한다. `.env.stage.local`을 수정한 뒤 VS Code 디버그 구성을 종료하고 다시 시작해 새 환경변수를 로드한다. `/health`와 `/api/v1/health/ready`의 HTTP 200으로 로컬 API와 Stage DB 연결을 각각 확인한다.
 
 - 개발 PC에서 Stage PostgreSQL·Redis를 확인할 때는 외부 포트를 공개하지 않고 SSH local forwarding을 사용합니다.
 - 기존 `.env`를 덮어쓰지 않고 gitignore 대상인 `.env.stage.local`에 터널의 `127.0.0.1` 포트와 Stage 접속 정보를 둔 뒤 `node --env-file=.env.stage.local -r ts-node/register src/index.ts`로 API만 실행합니다.

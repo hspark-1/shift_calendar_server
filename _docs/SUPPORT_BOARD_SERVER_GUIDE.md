@@ -29,9 +29,37 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 | `SUPPORT_BOARD_FILTER_TERMS` | 공란 | Stage에서 운영자가 확인한 쉼표 구분 공개 제한 용어를 적용한다. |
 | `SUPPORT_BOARD_REPORT_RETENTION_DAYS`, `SUPPORT_BOARD_AUDIT_RETENTION_DAYS` | 공란 | 필요한 경우 운영이 확정한 기간을 양의 정수 일수로 `prune` 실행 환경에 설정한다. 종료된 신고와 운영 이력에 적용한다. |
 
+## 앱에서 게시판 운영
+
+등록한 계정으로 평소처럼 로그인한 뒤 설정 → 고객 지원 → 게시판 관리로 들어간다. 서버는 로그인 토큰의 사용자 UUID를 `public.support_board_operators.operator_user_id`와 대조한다. 사용자가 활성 상태이고 등록 행의 `enabled`가 참이면 접근할 수 있다. 기존 UUID 등록 행을 사용하고 앱은 기존 API 접속 설정으로 동작한다.
+
+아래 경로는 `/api/v1/support-board` 기준이다. 모든 관리 요청은 JWT·활성 계정·가입 프로필·게시판 운영 등록을 확인한다. `/admin/access`는 로그인한 일반 계정에도 자기 권한을 boolean으로 돌려준다. 관리 응답은 `private, no-store`이며 운영자·작성자의 식별값은 응답에서 제외한다.
+
+| 경로 | 동작 |
+| --- | --- |
+| `GET /admin/access` | 현재 계정에 메뉴를 표시할지 `can_manage`로 응답한다. |
+| `GET /admin/posts?scope=queue` | 활성 작성자의 처리 대기 문의를 최신 접수순으로 읽는다. `scope=all`은 처리 여부와 무관한 목록을 제공한다. 기본 20건, 최대 50건이며 범위별 커서를 사용한다. |
+| `GET /admin/posts/:post_id` | 제목·본문·상태와 숨겨지지 않은 최근 답변 100개를 읽는다. 작성자가 비활성이거나 글이 철회되면 상세를 닫는다. |
+| `POST /admin/posts/:post_id/approve` | 공개 대기 문의에 개인정보 검사를 적용하고 승인한다. 이미 공개된 문의는 같은 결과로 응답한다. |
+| `POST /admin/posts/:post_id/replies` | `body`, `audience` 및 UUID 형식 `Idempotency-Key`를 받는다. `OWNER_ONLY`는 작성자만 읽을 수 있다. `BOARD`는 이미 공개된 글에서 공개 내용을 검증하고 게시한다. 같은 요청은 기존 답변 ID를 반환한다. |
+
+승인과 답변은 `OPEN`에서만 가능하다. 쓰기 시 운영자와 작성자 행을 UUID 순서로 잠그고 요청자의 상태와 운영 권한을 다시 확인한다. 상태 변경과 감사 이벤트는 같은 트랜잭션에서 기록한다. 단계적으로 적용할 때 기존 등록 SQL → API 배포 → Flutter 빌드 순서를 따른다. 기존 API DB 역할이 테이블 소유자이면 기존 권한을 사용한다. 전용 API 역할에 컬럼별로 권한을 관리한다면 명부의 `operator_id`, `operator_user_id`, `enabled` 조회와 게시글 공개·공식 답변·감사 기록에 필요한 권한을 배포 전 확인한다.
+
+권한을 회수할 때 DB 관리자가 해당 등록의 `enabled`를 `false`로 변경한다. 운영 API를 되돌릴 때 이전 API 이미지와 확장 스키마를 사용한다. 이전 API의 권한 확인 경로가 404를 반환하면 앱에서 관리 메뉴를 숨긴다.
+
 ## 운영 CLI
 
-`node dist/scripts/supportBoardOps.js <command>`는 통제된 운영 환경에서 실행한다. DBA가 운영자별 OS 로그인 이름과 전용 DB 역할을 `support_board_operators`에 등록한다. CLI는 실제 OS 사용자명·현재 DB 역할로 활성 운영자 ID를 확인한다. 웹 API에는 운영자 호출 경로가 없다. CLI 실행 환경의 게시판 모드는 해당 배포의 API와 맞춘다.
+`node dist/scripts/supportBoardOps.js <command>`는 통제된 운영 환경에서 실행한다. 등록된 OS 사용자명(`id -un`)과 현재 PostgreSQL 로그인 역할을 확인한다. UUID로 등록한 운영자는 연결된 앱 계정도 `ACTIVE`여야 한다. 기존 OS·DB 역할 등록은 계속 사용할 수 있다. CLI 실행 환경의 게시판 모드는 해당 배포의 API와 맞춘다.
+
+운영자 한 명을 지정하는 순서다.
+
+1. DBA가 대상 DB에 [운영자 계정 마이그레이션](../migrations/add_support_board_operator_accounts.sql)을 적용한다.
+2. [운영자 등록 SQL](../migrations/register_support_board_operator.sql)의 `account_uuid`, `os_login`, `operator_db_login`을 입력하고 DBA로 전체 실행한다. `account_uuid`는 기존 활성 `users.user_id`이고, `operator_db_login`은 해당 환경에서 운영 CLI가 사용하는 기존 전용 `LOGIN` 역할이다.
+3. 새 서버 빌드의 CLI를 해당 OS 사용자와 `DB_USER` 역할로 실행해 `queue`를 확인한다. 검토·공개 승인·답변·신고 처리와 쓰기 제한에 필요한 테이블·컬럼 권한이 등록 SQL에 포함돼 있다.
+
+운영 역할은 `users`에서 UUID와 계정 상태를 읽는다. 작성자 잠금은 게시글의 활성 작성자 행만 다루는 DB 함수로 실행하며, 실행 권한은 등록 시 운영 역할에 부여한다. 탈퇴가 시작된 운영자 계정은 CLI 인증에서 제외되고, 계정 삭제 시 등록 행이 제거된다. 감사에는 별도로 생성한 운영자 ID가 남는다. [PostgreSQL 행 잠금과 권한](https://www.postgresql.org/docs/16/sql-select.html) · [PostgreSQL 함수 실행 권한](https://www.postgresql.org/docs/16/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)
+
+운영자 접근을 회수할 때 DBA는 등록을 비활성화하고, 전용 DB 로그인에 직접 부여한 권한도 회수한다. DB 로그인과 권한은 환경별로 관리한다.
 
 ```text
 queue
@@ -52,7 +80,7 @@ prune
 
 `reply`는 본문을 표준 입력으로 받아 명령 인수에 남기지 않는다. `queue`에 문의·신고 대기 건수와 가장 오래된 항목 시각이 포함된다. `inspect`는 승인·신고 검토를 위한 본문을 출력하므로 그 출력을 공용 로그 수집 경로와 분리한다. 쓰기 작업과 사유 코드 감사는 한 트랜잭션으로 기록한다. 작성자 연결을 가진 UUID는 운영 기본 출력과 감사 이력에서 제외한다.
 
-`prune`은 만료된 영수증·카운터·쓰기 제한을 한 번에 테이블당 1,000건까지 정리한다. 보관 설정을 제공하면 처리된 신고와 감사 이력도 지운다. 운영 스케줄러에서 실행하며 문의·답변은 제품의 게시물 보존 정책을 적용한다.
+`prune`은 만료된 영수증·카운터·쓰기 제한을 한 번에 테이블당 1,000건까지 정리한다. 보관 설정을 제공하면 처리된 신고와 감사 이력도 지운다. 등록 SQL은 게시판 검토 역할을 준비한다. `prune`은 해당 삭제 권한을 가진 유지관리 역할로 운영 스케줄러에서 실행한다. 문의·답변은 제품의 게시물 보존 정책을 적용한다.
 
 ## 파일과 사용 예
 
@@ -60,6 +88,8 @@ prune
 | --- | --- |
 | [증분 SQL](../migrations/add_support_board.sql), [초기화 DDL](../migrations/final_schema.sql) | PostgreSQL 16용 게시판 테이블, 부분 인덱스, FK와 공개 범위 불변 트리거. 운영 데이터가 있는 DB에는 증분 SQL을 적용한다. |
 | [기타 유형 증분 SQL](../migrations/add_support_board_other_category.sql) | PostgreSQL 16의 `public.support_posts.category` CHECK를 네 유형으로 확장한다. `add_support_board.sql` 적용이 선행된다. 대상 DB에서 파일 전체를 실행한다. |
+| [운영자 계정 마이그레이션](../migrations/add_support_board_operator_accounts.sql) | 운영자 UUID FK·고유 제약과 작성자 행 잠금 함수를 추가한다. 기존 게시판 스키마와 DB 소유 권한이 필요하다. 새 운영 CLI를 실행하기 전에 적용한다. |
+| [운영자 등록 SQL](../migrations/register_support_board_operator.sql) | 활성 앱 UUID 한 개를 실제 OS 사용자·전용 DB 로그인에 연결하고 게시판 검토 권한을 부여한다. 운영자 계정 마이그레이션과 기존 전용 `LOGIN` 역할이 필요하다. 상단 세 값을 바꿔 DBA로 실행한다. |
 | [설정](../src/config/supportBoard.ts), [.env 예시](../.env.example) | 모드, 약관, DB 시간 한도의 검증과 기본값을 정의한다. 로컬 인수에서 `SUPPORT_BOARD_MODE=OPEN`을 사용한다. |
 | [기본 이용규칙](../src/config/defaultSupportBoardTerms.ts) | 서버 이미지에 포함되는 한국어 HTML과 버전·경로를 정의한다. 기본 문구가 바뀌면 버전을 함께 갱신한다. 예를 들어 `GET /api/v1/support-board/terms`로 열람한다. |
 | [라우터](../src/routes/supportBoardRoutes.ts), [컨트롤러](../src/controllers/supportBoardController.ts) | JWT·프로필 게이트에 이어 입력과 HTTP 응답을 처리한다. Flutter가 `GET /posts?scope=mine`으로 문의를 조회한다. |
@@ -81,7 +111,7 @@ docker stop shiftmate-support-board-pg16
 
 ## 배포와 롤백
 
-로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 게시판을 처음 적용하는 DB에는 백업과 대상 DB를 확인한 뒤 `add_support_board.sql`, `add_support_board_other_category.sql` 순서로 실행하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
+로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 게시판을 처음 적용하는 DB에는 백업과 대상 DB를 확인한 뒤 `add_support_board.sql`, `add_support_board_other_category.sql`, `add_support_board_operator_accounts.sql` 순서로 실행하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
 
 게시판이 이미 설치된 Stage DB에는 `add_support_board_other_category.sql`을 먼저 실행한다. SQL은 5초 잠금 대기 상한 아래 `public.support_posts.category`에 걸린 CHECK의 이름과 정의를 조회하고, 검증된 기존 세 유형 제약을 같은 이름으로 교체한다. 네 유형 제약이 적용된 DB에서 다시 실행하면 그대로 완료한다. 예상과 다른 제약 상태에서는 오류를 반환하므로 대상 스키마를 확인한다. [PostgreSQL 제약 정의 조회](https://www.postgresql.org/docs/16/functions-info.html#FUNCTIONS-INFO-CATALOG-TABLE)
 
