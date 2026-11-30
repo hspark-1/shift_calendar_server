@@ -48,7 +48,9 @@ const ops = require("../dist/services/supportBoardOperationsService");
 
 const root = path.join(__dirname, "..");
 const migration = fs.readFileSync(path.join(root, "migrations/add_support_board.sql"), "utf8");
+const other_category_migration = fs.readFileSync(path.join(root, "migrations/add_support_board_other_category.sql"), "utf8");
 const schema = fs.readFileSync(path.join(root, "migrations/final_schema.sql"), "utf8").replace(/^\\set .*$/gm, "");
+const original_categories = ["BUG_REPORT", "USAGE_QUESTION", "FEATURE_REQUEST"];
 const client = new Client({
   host: process.env.DB_HOST, port: Number(process.env.DB_PORT), database: process.env.DB_NAME,
   user: process.env.DB_USER, password: process.env.DB_PASSWORD, ssl: false,
@@ -86,9 +88,9 @@ async function accept(user_id) {
   assert.equal(response.status, 200, JSON.stringify(response));
 }
 
-function post(user_id, title, audience, key = randomUUID()) {
+function post(user_id, title, audience, key = randomUUID(), category = "FEATURE_REQUEST") {
   return api(user_id, "/posts", { method: "POST", key, body: {
-    title, category: "FEATURE_REQUEST", body: "문의 본문", ...(audience ? { audience } : {}),
+    title, category, body: "문의 본문", ...(audience ? { audience } : {}),
   } });
 }
 
@@ -102,20 +104,67 @@ function report(user_id, post_id, target, reply_id) {
   });
 }
 
+async function insertCategoryFixture(user_id, category) {
+  const result = await client.query(`
+    INSERT INTO public.support_posts (author_user_id, category, title, body, requested_audience, publication_status)
+    VALUES ($1, $2, $2, '마이그레이션 확인', 'PRIVATE', 'PRIVATE')
+    RETURNING post_id, author_user_id, category
+  `, [user_id, category]);
+  return result.rows[0];
+}
+
+async function getCategoryCheck() {
+  const result = await client.query(`
+    SELECT c.conname, c.convalidated, pg_get_constraintdef(c.oid, false) AS definition
+    FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+    WHERE c.conrelid = 'public.support_posts'::regclass AND c.contype = 'c' AND a.attname = 'category'
+  `);
+  assert.equal(result.rowCount, 1);
+  return result.rows[0];
+}
+
 test.before(async () => {
   await client.connect();
-  assert.ok(schema.endsWith(migration));
+  const ordered_migrations = migration + "\n" + other_category_migration;
+  assert.ok(schema.endsWith(ordered_migrations));
   await client.query(schema);
   const existing = await client.query("SELECT to_regclass('support_posts') AS table_name");
   assert.equal(existing.rows[0].table_name, "support_posts");
+  const fresh_owner = await seedUser();
+  for (const category of [...original_categories, "OTHER"]) {
+    assert.equal((await insertCategoryFixture(fresh_owner, category)).category, category);
+  }
+  await assert.rejects(insertCategoryFixture(fresh_owner, "UNKNOWN"), { code: "23514" });
+  const fresh_check = await getCategoryCheck();
 
-  // Exercise the incremental migration over an existing schema and user.
-  await client.query(schema.slice(0, -migration.length));
-  await seedUser();
+  // Apply the migration on an existing board with all three legacy categories.
+  await client.query(schema.slice(0, -ordered_migrations.length));
+  const legacy_owner = await seedUser();
   await client.query(migration);
   assert.equal((await client.query("SELECT count(*)::int AS count FROM users")).rows[0].count, 1);
   await assert.rejects(client.query(migration), { code: "42P07" });
   await client.query("ROLLBACK");
+  const legacy_posts = [];
+  for (const category of original_categories) legacy_posts.push(await insertCategoryFixture(legacy_owner, category));
+  await assert.rejects(insertCategoryFixture(legacy_owner, "OTHER"), { code: "23514" });
+  const legacy_check = await getCategoryCheck();
+  assert.equal(legacy_check.conname, "support_posts_category_check");
+  await client.query("ALTER TABLE public.support_posts ADD CONSTRAINT extra_category_check CHECK (category <> '')");
+  await assert.rejects(client.query(other_category_migration), /Expected exactly one CHECK constraint/);
+  await client.query("ROLLBACK");
+  await client.query("ALTER TABLE public.support_posts DROP CONSTRAINT extra_category_check");
+  assert.deepEqual(await getCategoryCheck(), legacy_check);
+  await client.query("ALTER TABLE public.support_posts RENAME CONSTRAINT support_posts_category_check TO renamed_category_check");
+  await client.query(other_category_migration);
+  await client.query(other_category_migration);
+  assert.deepEqual(await getCategoryCheck(), { ...fresh_check, conname: "renamed_category_check" });
+  const retained = await client.query(`
+    SELECT post_id, author_user_id, category FROM public.support_posts
+    WHERE author_user_id = $1
+  `, [legacy_owner]);
+  const postsById = (rows) => new Map(rows.map((row) => [row.post_id, row]));
+  assert.deepEqual(postsById(retained.rows), postsById(legacy_posts));
+  await assert.rejects(insertCategoryFixture(legacy_owner, "UNKNOWN"), { code: "23514" });
 
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -369,4 +418,70 @@ test("운영 CLI 역할, 쓰기 제한, 종료, OFF에서 숨김 및 만료 정�
   await client.query("UPDATE support_idempotency_receipts SET expires_at=now()-interval '1 minute' WHERE user_id=$1", [owner]);
   assert.ok((await ops.pruneSupportBoardData()).support_idempotency_receipts >= 1);
   assert.ok(await client.query("SELECT 1 FROM support_moderation_actions WHERE object_id=$1", [post_id]).then((res) => res.rowCount > 0));
+});
+
+test("기타 문의를 저장하고 공개·내 문의 필터, 상세와 커서에 적용한다", async () => {
+  const owner = await seedUser();
+  const viewer = await seedUser();
+  await accept(owner);
+
+  const key = randomUUID();
+  const private_post = await post(owner, "기타 비공개", "PRIVATE", key, "OTHER");
+  assert.equal(private_post.status, 201);
+  assert.equal(private_post.data.publication_status, "PRIVATE");
+  assert.deepEqual((await post(owner, "기타 비공개", "PRIVATE", key, "OTHER")).data, private_post.data);
+  assert.equal((await post(owner, "기타 비공개", "PRIVATE", key, "FEATURE_REQUEST")).error.code, "IDEMPOTENCY_CONFLICT");
+
+  const first = await post(owner, "기타 공개 첫 글", "BOARD", randomUUID(), "OTHER");
+  const second = await post(owner, "기타 공개 둘째 글", "BOARD", randomUUID(), "OTHER");
+  for (const result of [first, second]) {
+    assert.equal(result.status, 201);
+    assert.equal(result.data.publication_status, "PENDING");
+    assert.equal((await api(owner, `/posts/${result.data.post_id}`)).data.category, "OTHER");
+    assert.equal((await api(viewer, `/posts/${result.data.post_id}`)).status, 404);
+  }
+  assert.equal((await api(viewer, "/posts?scope=board&category=OTHER")).data.items.length, 0);
+  assert.equal((await api(viewer, `/posts/${private_post.data.post_id}`)).status, 404);
+
+  const published_ids = [first.data.post_id, second.data.post_id];
+  for (const post_id of published_ids) await ops.moderateSupportPost(operator_id, post_id, "APPROVE", "REVIEWED");
+  const mine = (await api(owner, "/posts?scope=mine&category=OTHER")).data.items;
+  assert.deepEqual(new Set(mine.map((item) => item.post_id)), new Set([private_post.data.post_id, ...published_ids]));
+  assert.ok(mine.every((item) => item.category === "OTHER"));
+  assert.equal((await api(viewer, "/posts?scope=mine&category=OTHER")).data.items.length, 0);
+  const all_mine = (await api(owner, "/posts?scope=mine")).data.items;
+  assert.deepEqual(new Set(all_mine.map((item) => item.post_id)), new Set(mine.map((item) => item.post_id)));
+
+  const page = (await api(viewer, "/posts?scope=board&category=OTHER&limit=1")).data;
+  assert.ok(page.next_cursor);
+  const next = (await api(viewer, `/posts?scope=board&category=OTHER&limit=1&cursor=${page.next_cursor}`)).data;
+  const paged_posts = [...page.items, ...next.items];
+  assert.deepEqual(paged_posts.map((item) => item.post_id), published_ids.toReversed());
+  assert.ok(paged_posts.every((item) => item.category === "OTHER"));
+  assert.equal(next.next_cursor, null);
+  assert.equal((await api(viewer, `/posts?scope=board&category=BUG_REPORT&cursor=${page.next_cursor}`)).status, 400);
+  assert.equal((await api(owner, `/posts?scope=mine&category=OTHER&cursor=${page.next_cursor}`)).status, 400);
+
+  const board = (await api(viewer, "/posts?scope=board")).data.items;
+  assert.deepEqual(new Set(board.filter((item) => item.category === "OTHER").map((item) => item.post_id)), new Set(published_ids));
+  assert.equal((await api(viewer, `/posts/${first.data.post_id}`)).data.category, "OTHER");
+
+  for (const category of original_categories) {
+    const created = await post(owner, `${category} 재검증`, "BOARD", randomUUID(), category);
+    assert.equal(created.status, 201);
+    const post_id = created.data.post_id;
+    await ops.moderateSupportPost(operator_id, post_id, "APPROVE", "REVIEWED");
+    const matching = (await api(viewer, `/posts?scope=board&category=${category}`)).data.items;
+    assert.ok(matching.some((item) => item.post_id === post_id));
+    assert.ok(matching.every((item) => item.category === category));
+  }
+  assert.equal((await post(owner, "허용되지 않은 유형", "PRIVATE", randomUUID(), "UNKNOWN")).error.code, "VALIDATION_ERROR");
+  assert.equal((await api(viewer, "/posts?scope=board&category=UNKNOWN")).status, 400);
+
+  const docs = await (await fetch(`${base}/api-docs/openapi.json`)).json();
+  const filters = docs.paths["/support-board/posts"].get.parameters;
+  const expected_categories = [...original_categories, "OTHER"];
+  assert.deepEqual(filters.find((filter) => filter.name === "category").schema.enum, expected_categories);
+  assert.deepEqual(docs.components.schemas.SupportBoardPost.properties.category.enum, expected_categories);
+  assert.deepEqual(docs.components.schemas.SupportBoardCreatePost.properties.category.enum, expected_categories);
 });

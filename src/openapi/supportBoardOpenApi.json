@@ -187,7 +187,8 @@
               "enum": [
                 "BUG_REPORT",
                 "USAGE_QUESTION",
-                "FEATURE_REQUEST"
+                "FEATURE_REQUEST",
+                "OTHER"
               ]
             }
           },
@@ -1143,7 +1144,8 @@
             "enum": [
               "BUG_REPORT",
               "USAGE_QUESTION",
-              "FEATURE_REQUEST"
+              "FEATURE_REQUEST",
+              "OTHER"
             ]
           },
           "title": {
@@ -1376,7 +1378,8 @@
             "enum": [
               "BUG_REPORT",
               "USAGE_QUESTION",
-              "FEATURE_REQUEST"
+              "FEATURE_REQUEST",
+              "OTHER"
             ]
           },
           "title": {

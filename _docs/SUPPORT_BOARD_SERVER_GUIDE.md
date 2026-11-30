@@ -10,6 +10,7 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 ```
 
 - `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 기존 `PROFILE_IMAGE_API_BASE_URL`을 사용해 기본 이용규칙의 절대 HTTPS 주소와 내장 버전 `builtin-v1`을 제공한다. `GET /api/v1/support-board/terms`에서 로그인 없이 기본 이용규칙을 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
+- 게시글 분류는 `BUG_REPORT`, `USAGE_QUESTION`, `FEATURE_REQUEST`, `OTHER`다. `OTHER`는 문의 작성, 공개·내 문의 목록 필터와 목록·상세 응답에서 사용한다.
 - 조회 기본 페이지는 20건, 최대 50건이다. 커서는 정렬의 PostgreSQL 마이크로초와 UUID를 담고 조회 범위·분류를 확인한다.
 - `POST /posts`와 `POST /posts/:post_id/replies`는 UUID 형식 `Idempotency-Key`가 필요하다. 최초 응답과 요청 해시는 24시간 영수증에서 복구한다. 새 요청은 계정을 잠근 뒤 약관·쓰기 제한과 요청의 상태를 확인하고 카운터, 데이터, 영수증을 같이 커밋한다. 작성 요청은 계정당 UTC 정시부터 한 시간 단위로 새 문의 10건, 추가 설명 100건을 각각 계산한다. 실패하여 롤백되거나 영수증을 재사용하면 횟수가 늘지 않는다. 한도를 넘으면 429와 다음 구간까지의 `Retry-After`를 반환한다.
 - 공개 목록은 `published_at DESC, post_id DESC`, 내 문의는 `created_at DESC, post_id DESC`로 정렬한다. 답변·목록의 공개 조건을 DB에서 적용한 후 페이지를 만든다. 공개 응답에는 작성자 ID, 문의 진행 상태, 비공개 답변 본문·시각·건수가 포함되지 않는다.
@@ -58,6 +59,7 @@ prune
 | 파일 | 역할·의존성·사용 예 |
 | --- | --- |
 | [증분 SQL](../migrations/add_support_board.sql), [초기화 DDL](../migrations/final_schema.sql) | PostgreSQL 16용 게시판 테이블, 부분 인덱스, FK와 공개 범위 불변 트리거. 운영 데이터가 있는 DB에는 증분 SQL을 적용한다. |
+| [기타 유형 증분 SQL](../migrations/add_support_board_other_category.sql) | PostgreSQL 16의 `public.support_posts.category` CHECK를 네 유형으로 확장한다. `add_support_board.sql` 적용이 선행된다. 대상 DB에서 파일 전체를 실행한다. |
 | [설정](../src/config/supportBoard.ts), [.env 예시](../.env.example) | 모드, 약관, DB 시간 한도의 검증과 기본값을 정의한다. 로컬 인수에서 `SUPPORT_BOARD_MODE=OPEN`을 사용한다. |
 | [기본 이용규칙](../src/config/defaultSupportBoardTerms.ts) | 서버 이미지에 포함되는 한국어 HTML과 버전·경로를 정의한다. 기본 문구가 바뀌면 버전을 함께 갱신한다. 예를 들어 `GET /api/v1/support-board/terms`로 열람한다. |
 | [라우터](../src/routes/supportBoardRoutes.ts), [컨트롤러](../src/controllers/supportBoardController.ts) | JWT·프로필 게이트에 이어 입력과 HTTP 응답을 처리한다. Flutter가 `GET /posts?scope=mine`으로 문의를 조회한다. |
@@ -79,6 +81,10 @@ docker stop shiftmate-support-board-pg16
 
 ## 배포와 롤백
 
-로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 운영에서는 백업과 대상 DB를 확인한 뒤 `migrations/add_support_board.sql`을 적용하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
+로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 게시판을 처음 적용하는 DB에는 백업과 대상 DB를 확인한 뒤 `add_support_board.sql`, `add_support_board_other_category.sql` 순서로 실행하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
+
+게시판이 이미 설치된 Stage DB에는 `add_support_board_other_category.sql`을 먼저 실행한다. SQL은 5초 잠금 대기 상한 아래 `public.support_posts.category`에 걸린 CHECK의 이름과 정의를 조회하고, 검증된 기존 세 유형 제약을 같은 이름으로 교체한다. 네 유형 제약이 적용된 DB에서 다시 실행하면 그대로 완료한다. 예상과 다른 제약 상태에서는 오류를 반환하므로 대상 스키마를 확인한다. [PostgreSQL 제약 정의 조회](https://www.postgresql.org/docs/16/functions-info.html#FUNCTIONS-INFO-CATALOG-TABLE)
+
+Stage API를 적용한 뒤 Flutter에서 기타 글의 공개·비공개 작성과 승인 전후 목록·상세, 기존 분류의 조회·작성을 인수한다. 이전 API 이미지가 필요한 경우 확장 스키마와 저장된 `OTHER` 행을 유지한다.
 
 신규 작성 장애는 `READ_ONLY`, 공개 범위 문제는 `OFF`로 완화한다. 이전 서버 이미지로 복구할 때 증분 스키마와 문의 데이터는 보존하고 기존 탈퇴 FK 동작을 확인한다. 복원된 백업에서는 이미 삭제된 계정의 작성자 연결 제거를 재적용한다.

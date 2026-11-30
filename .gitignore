@@ -111,3 +111,4 @@ __pycache__/
 !migrations/restrict_event_visibility_levels.sql
 !migrations/add_shift_type_alarm_settings.sql
 !migrations/add_support_board.sql
+!migrations/add_support_board_other_category.sql

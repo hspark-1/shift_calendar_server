@@ -4,6 +4,14 @@
 
 ## 2026-11-30
 
+### [DONE] 고객 지원 게시글 기타 유형 추가
+
+- 목적 — Flutter의 게시판 분류·문의 작성에서 보내는 `OTHER`를 기존 게시글 API와 PostgreSQL에 추가한다.
+- 변경과 영향 — 작성·공개/내 문의 필터·응답과 OpenAPI에 `OTHER`를 추가했다. 실제 CHECK 제약의 이름과 정의를 확인해 같은 이름으로 확장한다. 초기화 DDL에 기존 게시판 SQL과 확장 SQL을 순서대로 포함했다. [증분 SQL](../migrations/add_support_board_other_category.sql) · [ADR-0059](DECISIONS.md#adr-0059-게시글-분류에-기타를-추가한다)
+- 검증 — PostgreSQL 16 통합 테스트 7개 통과. 기존 데이터 보존·새 DB 초기화·예상 외 제약 거절·재적용, 기타 공개 전후 및 비공개 노출, 전체와 분류 필터, 커서 분리, 기존 세 유형과 OpenAPI 계약을 확인했다. 이전 API 빌드로 확장 DB의 기존 필터와 기타 글 목록·상세를 읽었다. Stage PostgreSQL 16.14에서 기존 `support_posts_category_check`의 세 유형 정의를 읽기 전용으로 확인했다. [통합 테스트](../test/supportBoardIntegration.test.cjs)
+- 롤백 — 확장 스키마와 기타 글을 보존한다. `READ_ONLY` 또는 `OFF`로 완화한 뒤 필요하면 이전 API 이미지로 복구한다.
+- 다음 — Stage 증분 SQL 적용 → API 배포 → Flutter에서 기타 조회·작성 인수. 기존 main 자동 배포는 Center도 갱신한다. [배포 순서](SUPPORT_BOARD_SERVER_GUIDE.md#배포와-롤백)
+
 ### [DONE] 게시판 기본 이용규칙 제공
 
 - 목적 — Stage와 Center가 게시판용 약관 버전과 URL을 별도로 설정하지 않고 `OPEN`으로 실행할 수 있게 한다.

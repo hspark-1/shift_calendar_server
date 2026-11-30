@@ -5,6 +5,7 @@
 - `/api/v1/support-board`는 활성 로그인·가입 프로필 뒤에서 비공개 문의, 검토 후 공개, 공식 답변, 신고·차단을 제공한다. 기존 PostgreSQL의 계정·동작별 시간당 새 문의 10건, 추가 설명 100건을 별도로 적용한다.
 - 계정 탈퇴 시 게시글의 작성자 FK를 `NULL`로 바꾸고 공개 글과 공개 답변은 익명으로 보존한다. 비공개 범위는 계속 적용한다. 기본 모드는 `OFF`다. [API·파일 역할·로컬 검증·운영 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
 - `OPEN`에서 게시판 약관 버전과 URL 설정이 모두 비어 있으면 기존 공개 API origin에서 기본 이용규칙을 제공한다. 앱은 같은 약관 응답 구조로 첫 작성 전 동의를 받는다. [게시판 설정](SUPPORT_BOARD_SERVER_GUIDE.md#설정과-환경)
+- **Behavior change** 게시글 작성·조회·응답에 `OTHER`가 추가된다. 게시판이 기존에 설치된 DB에는 카테고리 CHECK 확장 SQL을 먼저 적용한다. [배포 순서와 롤백](SUPPORT_BOARD_SERVER_GUIDE.md#배포와-롤백)
 
 ## 자동 출근 알람 서버 계약 (2026-11-24)
 

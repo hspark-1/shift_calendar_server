@@ -1,6 +1,6 @@
 import { getSupportBoardFilterTerms, getSupportBoardMode } from "../config/supportBoard";
 
-export const support_categories = ["BUG_REPORT", "USAGE_QUESTION", "FEATURE_REQUEST"] as const;
+export const support_categories = ["BUG_REPORT", "USAGE_QUESTION", "FEATURE_REQUEST", "OTHER"] as const;
 export const support_audiences = ["PRIVATE", "BOARD"] as const;
 export const support_report_targets = ["POST", "AUTHOR", "OFFICIAL_REPLY"] as const;
 export const support_report_reasons = ["SPAM", "ABUSE", "PERSONAL_INFORMATION", "OTHER"] as const;
