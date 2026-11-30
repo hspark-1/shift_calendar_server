@@ -1,0 +1,84 @@
+# 익명 고객 지원 게시판 서버
+
+`/api/v1/support-board`는 가입 프로필을 완료한 활성 계정에 연결된다. 본인과 운영자는 비공개 문의를 처리한다. 계정이 삭제되면 작성자 FK를 비우고 이미 공개된 글과 공개 답변을 익명으로 계속 제공한다. 비공개·대기·숨김·철회 글은 기존 접근 조건을 적용한다.
+
+## 요청과 PostgreSQL
+
+```text
+Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입력 검증
+  → Controller → Service → Sequelize (바인딩된 SQL) → PostgreSQL
+```
+
+- `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 기존 `PROFILE_IMAGE_API_BASE_URL`을 사용해 기본 이용규칙의 절대 HTTPS 주소와 내장 버전 `builtin-v1`을 제공한다. `GET /api/v1/support-board/terms`에서 로그인 없이 기본 이용규칙을 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
+- 조회 기본 페이지는 20건, 최대 50건이다. 커서는 정렬의 PostgreSQL 마이크로초와 UUID를 담고 조회 범위·분류를 확인한다.
+- `POST /posts`와 `POST /posts/:post_id/replies`는 UUID 형식 `Idempotency-Key`가 필요하다. 최초 응답과 요청 해시는 24시간 영수증에서 복구한다. 새 요청은 계정을 잠근 뒤 약관·쓰기 제한과 요청의 상태를 확인하고 카운터, 데이터, 영수증을 같이 커밋한다. 작성 요청은 계정당 UTC 정시부터 한 시간 단위로 새 문의 10건, 추가 설명 100건을 각각 계산한다. 실패하여 롤백되거나 영수증을 재사용하면 횟수가 늘지 않는다. 한도를 넘으면 429와 다음 구간까지의 `Retry-After`를 반환한다.
+- 공개 목록은 `published_at DESC, post_id DESC`, 내 문의는 `created_at DESC, post_id DESC`로 정렬한다. 답변·목록의 공개 조건을 DB에서 적용한 후 페이지를 만든다. 공개 응답에는 작성자 ID, 문의 진행 상태, 비공개 답변 본문·시각·건수가 포함되지 않는다.
+- `support_posts.author_user_id`는 nullable FK `ON DELETE SET NULL`이다. 추가 설명은 게시글을 통해 작성자와 연결한다. 탈퇴 트랜잭션은 계정에 연결된 신고·차단·동의·영수증·한도·제한을 FK로 정리한다. 작성자와 경쟁하는 승인·답변·계정 단위 신고·차단은 대상 계정을 먼저 잠근다. 공개 글과 공개 답변의 내용 신고는 탈퇴 뒤에도 가능하다. 계정 단위 차단은 탈퇴 시 삭제된다.
+- 익명 표시와 별도로 공개 요청·승인·공개 답변에 이메일, 한국 휴대폰·주민등록번호 패턴, 토큰·비밀키 패턴과 운영자가 설정한 필터 용어를 검사한다. 탐지된 내용은 409 `SUPPORT_CONTENT_REVIEW_REQUIRED`로 응답한다. 접수된 공개 요청은 운영 승인을 거쳐야 한다.
+- 성공은 `success, data, request_id`, 실패는 `success, error.code, error.message, request_id`를 반환한다. 검증 오류에는 필드 오류 배열을 포함할 수 있다. 게시판 오류 로그는 요청 ID와 오류 코드를 사용한다.
+
+## 설정과 환경
+
+| 설정 | 기본값 | 적용 기준 |
+| --- | --- | --- |
+| `SUPPORT_BOARD_MODE` | `OFF` | `OFF`는 인증된 기능 확인을 제공한다. `READ_ONLY`는 조회·신고·차단·작성자 철회를 허용한다. `OPEN`은 새 문의·추가 설명·공개 승인·공식 답변을 활성화한다. 긴급 운용 숨김은 모든 모드에서 가능하다. |
+| `SUPPORT_BOARD_TERMS_VERSION`, `SUPPORT_BOARD_TERMS_URL` | 공란 | 둘 다 공란이면 `OPEN`에서 서버 내장 이용규칙이 적용된다. 외부 문서를 사용하려면 버전과 HTTPS 주소를 같이 설정한다. |
+| `SUPPORT_BOARD_POST_LIMIT_PER_HOUR`, `SUPPORT_BOARD_REPLY_LIMIT_PER_HOUR` | `10`, `100` | 계정·동작별 시간당 한도다. |
+| `SUPPORT_BOARD_REPORT_LIMIT_PER_HOUR`, `SUPPORT_BOARD_READ_LIMIT_PER_HOUR` | `30`, `1200` | 신고·조회는 독립된 카운터다. |
+| `SUPPORT_BOARD_FILTER_TERMS` | 공란 | Stage에서 운영자가 확인한 쉼표 구분 공개 제한 용어를 적용한다. |
+| `SUPPORT_BOARD_REPORT_RETENTION_DAYS`, `SUPPORT_BOARD_AUDIT_RETENTION_DAYS` | 공란 | 필요한 경우 운영이 확정한 기간을 양의 정수 일수로 `prune` 실행 환경에 설정한다. 종료된 신고와 운영 이력에 적용한다. |
+
+## 운영 CLI
+
+`node dist/scripts/supportBoardOps.js <command>`는 통제된 운영 환경에서 실행한다. DBA가 운영자별 OS 로그인 이름과 전용 DB 역할을 `support_board_operators`에 등록한다. CLI는 실제 OS 사용자명·현재 DB 역할로 활성 운영자 ID를 확인한다. 웹 API에는 운영자 호출 경로가 없다. CLI 실행 환경의 게시판 모드는 해당 배포의 API와 맞춘다.
+
+```text
+queue
+inspect POST_ID
+review POST_ID REVIEWED
+approve POST_ID REVIEWED
+reply POST_ID OWNER_ONLY
+reply POST_ID BOARD
+close POST_ID REVIEWED
+hide-post POST_ID PERSONAL_INFORMATION
+hide-reply POST_ID REPLY_ID ABUSE
+resolve-report REPORT_ID RESOLVED ABUSE
+resolve-report REPORT_ID DISMISSED REVIEWED
+restrict POST_ID HOURS SPAM
+unrestrict POST_ID REVIEWED
+prune
+```
+
+`reply`는 본문을 표준 입력으로 받아 명령 인수에 남기지 않는다. `queue`에 문의·신고 대기 건수와 가장 오래된 항목 시각이 포함된다. `inspect`는 승인·신고 검토를 위한 본문을 출력하므로 그 출력을 공용 로그 수집 경로와 분리한다. 쓰기 작업과 사유 코드 감사는 한 트랜잭션으로 기록한다. 작성자 연결을 가진 UUID는 운영 기본 출력과 감사 이력에서 제외한다.
+
+`prune`은 만료된 영수증·카운터·쓰기 제한을 한 번에 테이블당 1,000건까지 정리한다. 보관 설정을 제공하면 처리된 신고와 감사 이력도 지운다. 운영 스케줄러에서 실행하며 문의·답변은 제품의 게시물 보존 정책을 적용한다.
+
+## 파일과 사용 예
+
+| 파일 | 역할·의존성·사용 예 |
+| --- | --- |
+| [증분 SQL](../migrations/add_support_board.sql), [초기화 DDL](../migrations/final_schema.sql) | PostgreSQL 16용 게시판 테이블, 부분 인덱스, FK와 공개 범위 불변 트리거. 운영 데이터가 있는 DB에는 증분 SQL을 적용한다. |
+| [설정](../src/config/supportBoard.ts), [.env 예시](../.env.example) | 모드, 약관, DB 시간 한도의 검증과 기본값을 정의한다. 로컬 인수에서 `SUPPORT_BOARD_MODE=OPEN`을 사용한다. |
+| [기본 이용규칙](../src/config/defaultSupportBoardTerms.ts) | 서버 이미지에 포함되는 한국어 HTML과 버전·경로를 정의한다. 기본 문구가 바뀌면 버전을 함께 갱신한다. 예를 들어 `GET /api/v1/support-board/terms`로 열람한다. |
+| [라우터](../src/routes/supportBoardRoutes.ts), [컨트롤러](../src/controllers/supportBoardController.ts) | JWT·프로필 게이트에 이어 입력과 HTTP 응답을 처리한다. Flutter가 `GET /posts?scope=mine`으로 문의를 조회한다. |
+| [업무 서비스](../src/services/supportBoardService.ts), [DB 접근](../src/services/supportBoardStore.ts), [정책](../src/services/supportBoardPolicy.ts) | Sequelize 트랜잭션, DB 열람 조건, 페이지·시간 한도·공개 내용·오류를 구현한다. 예를 들어 계정 잠금 안에서 요청 영수증을 확인하고 문의를 생성한다. |
+| [운영 서비스](../src/services/supportBoardOperationsService.ts), [CLI](../src/scripts/supportBoardOps.ts) | 운영자 권한 확인과 검토·신고·감사·만료 정리를 처리한다. 예를 들어 `queue`로 대기열을 조회한다. |
+| [OpenAPI](../src/openapi/supportBoardOpenApi.json), [통합 테스트](../test/supportBoardIntegration.test.cjs) | `/api-docs/openapi.json`에 병합되는 Flutter 계약과 고정 루프백 PostgreSQL 16 검증을 제공한다. `npm run test:support-board-integration`은 격리 DB의 스키마를 재생성한다. |
+
+격리 DB에서 통합 테스트를 실행하는 예시다.
+
+```bash
+docker run --detach --rm --name shiftmate-support-board-pg16 \
+  --publish 127.0.0.1:55435:5432 --tmpfs /var/lib/postgresql/data \
+  -e POSTGRES_DB=shift_calendar_support_test -e POSTGRES_USER=support_test \
+  -e POSTGRES_PASSWORD=support_test_local_only postgres:16
+docker exec shiftmate-support-board-pg16 pg_isready -U support_test -d shift_calendar_support_test
+npm run test:support-board-integration
+docker stop shiftmate-support-board-pg16
+```
+
+## 배포와 롤백
+
+로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 운영에서는 백업과 대상 DB를 확인한 뒤 `migrations/add_support_board.sql`을 적용하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
+
+신규 작성 장애는 `READ_ONLY`, 공개 범위 문제는 `OFF`로 완화한다. 이전 서버 이미지로 복구할 때 증분 스키마와 문의 데이터는 보존하고 기존 탈퇴 FK 동작을 확인한다. 복원된 백업에서는 이미 삭제된 계정의 작성자 연결 제거를 재적용한다.

@@ -1,5 +1,11 @@
 # 프로젝트 컨텍스트
 
+## 익명 고객 지원 게시판 서버 (2026-11-30)
+
+- `/api/v1/support-board`는 활성 로그인·가입 프로필 뒤에서 비공개 문의, 검토 후 공개, 공식 답변, 신고·차단을 제공한다. 기존 PostgreSQL의 계정·동작별 시간당 새 문의 10건, 추가 설명 100건을 별도로 적용한다.
+- 계정 탈퇴 시 게시글의 작성자 FK를 `NULL`로 바꾸고 공개 글과 공개 답변은 익명으로 보존한다. 비공개 범위는 계속 적용한다. 기본 모드는 `OFF`다. [API·파일 역할·로컬 검증·운영 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
+- `OPEN`에서 게시판 약관 버전과 URL 설정이 모두 비어 있으면 기존 공개 API origin에서 기본 이용규칙을 제공한다. 앱은 같은 약관 응답 구조로 첫 작성 전 동의를 받는다. [게시판 설정](SUPPORT_BOARD_SERVER_GUIDE.md#설정과-환경)
+
 ## 자동 출근 알람 서버 계약 (2026-11-24)
 
 - `GET /api/v1/shift-types`, `POST /api/v1/shift-types`, `PUT /api/v1/shift-types/{shift_type_id}`는 알람 필드 4개를 평면으로 반환한다. 생성 시 누락 기본값은 OFF, 30분 전, 5분 간격, 최초 포함 1회다. 수정은 소유권을 확인한 `shift_types` 행의 잠금 아래 요청 값만 병합한다. 구버전 요청의 필드 생략과 OFF 전환은 기존 상세값을 보존한다. 시간 두 개를 `null`로 해제할 때도 알람 설정을 보존한다.
@@ -312,7 +318,7 @@ Flutter Kakao SDK Access Token
   → 최소 운영 기록만 남기고 사용자 식별자 제거
 ```
 
-- 회원 탈퇴는 일반 콘텐츠 soft delete의 예외이며 전체 계정과 사용자 생성 콘텐츠를 물리 삭제합니다.
+- 회원 탈퇴는 계정과 캘린더 사용자 콘텐츠를 물리 삭제합니다. 고객 지원 게시판은 작성자 연결을 비우고 게시글과 답변을 보존합니다. [게시판 서버 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
 - 외부 HTTP와 Redis 작업을 DB transaction 안에서 실행하지 않고 PostgreSQL lease worker로 재시도합니다.
 - Google/Naver는 현재 서버가 revoke 가능한 OAuth token을 보관하지 않으므로 클라이언트 연동 해제와 내부 데이터 삭제를 분리합니다.
 - `DELETE /api/v1/auth/account`는 `confirmation=true`와 JWT `auth_time` 10분 조건을 확인한 뒤 `202`로 접수합니다. 접수 즉시 사용자를 `DELETION_PENDING`으로 바꾸고 Refresh Token·푸시 기기를 무효화합니다.

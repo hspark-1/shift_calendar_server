@@ -25,6 +25,9 @@ import { googleService } from "./services/googleService";
 import { profileImageJsonReplacer } from "./utils/profileImageLocation";
 import { validateAppVersionPolicyConfiguration } from "./services/appVersionPolicyService";
 import { firebasePhoneTokenVerifier } from "./services/firebasePhoneTokenVerifier";
+import { getSupportBoardMode, validateSupportBoardConfiguration } from "./config/supportBoard";
+import { supportBoardErrorHandler } from "./controllers/supportBoardController";
+import { assertSupportBoardSchema } from "./services/supportBoardStore";
 
 const app = express();
 app.set("json replacer", profileImageJsonReplacer);
@@ -116,7 +119,15 @@ morgan.token(
 );
 morgan.token("safe-path", (req) => {
   const request = req as Request;
-  return request.originalUrl.split("?")[0] || "/";
+  const request_path = request.originalUrl.split("?")[0] || "/";
+  if (/^\/api\/v1\/support-board(?:\/|$)/i.test(request_path)) {
+    const route_path: unknown = request.route?.path;
+    if (typeof route_path !== "string") return "/api/v1/support-board";
+    return route_path.startsWith("/support-board/")
+      ? `/api/v1${route_path}`
+      : `/api/v1/support-board${route_path}`;
+  }
+  return request_path;
 });
 const request_log_format =
   node_env === "production"
@@ -130,6 +141,7 @@ app.use(
     limit: request_body_limit,
   })
 );
+app.use("/api/v1/support-board", supportBoardErrorHandler);
 
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -160,6 +172,7 @@ app.use(errorHandler);
 async function startServer(): Promise<void> {
   try {
     validateEnvironment();
+    validateSupportBoardConfiguration();
     validateAppVersionPolicyConfiguration();
     validateKakaoAuthEnvironment();
     validateProfileImageStorageEnvironment();
@@ -171,6 +184,7 @@ async function startServer(): Promise<void> {
     googleService.initialize();
     firebasePhoneTokenVerifier.initialize();
     await connectDatabase();
+    if (getSupportBoardMode() !== "OFF") await assertSupportBoardSchema();
     await sequelize.query("SELECT phone_verified_at, phone_verification_generation FROM users LIMIT 0");
     for (const table of ["phone_verifications", "profile_mutation_receipts", "phone_verification_events", "phone_verification_rate_limits"]) {
       await sequelize.query(`SELECT 1 FROM ${table} LIMIT 0`);

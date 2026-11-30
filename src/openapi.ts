@@ -12,6 +12,7 @@ import calendar_openapi from "./openapi/calendarOpenApi.json";
 import app_version_policy_openapi from "./openapi/appVersionPolicyOpenApi.json";
 import naver_auth_openapi from "./openapi/naverAuthOpenApi.json";
 import phone_verification_openapi from "./openapi/phoneVerificationOpenApi.json";
+import support_board_openapi from "./openapi/supportBoardOpenApi.json";
 
 const openapi = {
   ...group_openapi,
@@ -20,6 +21,7 @@ const openapi = {
     title: "ShiftMate API",
   },
   tags: [
+    ...support_board_openapi.tags,
     ...phone_verification_openapi.tags,
     ...naver_auth_openapi.tags,
     ...app_version_policy_openapi.tags,
@@ -32,6 +34,7 @@ const openapi = {
     ...calendar_openapi.tags,
   ],
   paths: {
+    ...support_board_openapi.paths,
     ...phone_verification_openapi.paths,
     ...naver_auth_openapi.paths,
     ...app_version_policy_openapi.paths,
@@ -47,6 +50,7 @@ const openapi = {
   components: {
     ...group_openapi.components,
     schemas: {
+      ...support_board_openapi.components.schemas,
       ...phone_verification_openapi.components.schemas,
       ...naver_auth_openapi.components.schemas,
       ...app_version_policy_openapi.components.schemas,
@@ -60,6 +64,7 @@ const openapi = {
       ...calendar_openapi.components.schemas,
     },
     responses: {
+      ...support_board_openapi.components.responses,
       ...group_openapi.components.responses,
       ...apple_auth_openapi.components.responses,
       ...google_auth_openapi.components.responses,

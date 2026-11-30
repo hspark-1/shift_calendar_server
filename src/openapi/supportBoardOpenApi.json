@@ -1,0 +1,1534 @@
+{
+  "tags": [
+    {
+      "name": "Support board",
+      "description": "로그인 사용자용 익명 고객 지원 게시판"
+    }
+  ],
+  "paths": {
+    "/support-board/terms": {
+      "get": {
+        "tags": ["Support board"],
+        "summary": "게시판 기본 이용규칙",
+        "description": "동의 화면에서 열 수 있는 로그인 없는 한국어 HTML 문서입니다.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "서버에 내장된 게시판 이용규칙",
+            "content": {
+              "text/html": { "schema": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "/support-board/capabilities": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "익명 고객 지원 기능 상태",
+        "description": "OFF에서는 terms가 null입니다. OPEN에서 외부 약관 설정이 공란이면 API 호스트의 기본 이용규칙 버전과 URL을 제공합니다. 로그인과 가입 프로필 완료가 필요합니다.",
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardCapabilities"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/terms-acceptances": {
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "현재 게시판 약관 동의",
+        "description": "SUPPORT_TERMS_UPDATED는 약관 버전 갱신을 뜻합니다.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "string",
+                          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
+                        },
+                        "accepted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "accepted"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/posts": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "공개 글 또는 내 문의",
+        "description": "공개는 게시 시각 내림차순, 내 문의는 작성 시각 내림차순입니다. 커서는 원래 범위와 분류에서 재사용합니다.",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "board",
+                "mine"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BUG_REPORT",
+                "USAGE_QUESTION",
+                "FEATURE_REQUEST"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardPostPage"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "새 문의 접수",
+        "description": "계정당 시간당 10건. 같은 키와 본문의 성공 재시도는 기존 결과를 재사용합니다. 다른 본문은 IDEMPOTENCY_CONFLICT. 약관 미동의는 SUPPORT_TERMS_REQUIRED, 공개 제한 내용은 SUPPORT_CONTENT_REVIEW_REQUIRED.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportBoardCreatePost"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "post_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "publication_status": {
+                          "type": "string",
+                          "enum": [
+                            "PRIVATE",
+                            "PENDING",
+                            "PUBLISHED",
+                            "HIDDEN",
+                            "WITHDRAWN"
+                          ]
+                        },
+                        "workflow_status": {
+                          "type": "string",
+                          "enum": [
+                            "RECEIVED",
+                            "IN_REVIEW",
+                            "ANSWERED",
+                            "CLOSED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "post_id",
+                        "publication_status",
+                        "workflow_status"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "문의 상세",
+        "description": "작성자만 비공개 대화·문의 진행 상태를 받습니다. 공개 글 작성자는 익명으로 표시됩니다.",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardPostDetail"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "작성자 문의 철회",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "post_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "publication_status": {
+                          "type": "string",
+                          "enum": [
+                            "WITHDRAWN"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "post_id",
+                        "publication_status"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/posts/{post_id}/replies": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "열람 가능한 답변 페이지",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardReplyPage"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "작성자의 비공개 추가 설명",
+        "description": "계정당 시간당 100건. 같은 키로 성공 결과를 다시 받으면 추가 차감이 없습니다. 종료된 문의의 새 요청은 SUPPORT_POST_CLOSED.",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportBoardCreateReply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "post_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "reply_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "workflow_status": {
+                          "type": "string",
+                          "enum": [
+                            "RECEIVED",
+                            "IN_REVIEW",
+                            "ANSWERED",
+                            "CLOSED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "post_id",
+                        "reply_id",
+                        "workflow_status"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/posts/{post_id}/reports": {
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "공개 글, 작성자 또는 공식 공개 답변 신고",
+        "description": "동일 신고자와 대상은 최초 신고 ID를 반환합니다. 탈퇴 중이거나 삭제된 작성자 신고는 SUPPORT_AUTHOR_UNAVAILABLE.",
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportBoardCreateReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "report_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "report_id"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/blocks": {
+      "get": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "내 작성자 차단 목록",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardBlockPage"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "429": {
+            "$ref": "#/components/responses/SupportBoardError429"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "공개 글의 작성자 숨기기",
+        "description": "작성자 계정 ID를 받거나 반환하지 않습니다. 탈퇴 중이거나 삭제된 작성자는 SUPPORT_AUTHOR_UNAVAILABLE.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "post_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "post_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SupportBoardBlock"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "403": {
+            "$ref": "#/components/responses/SupportBoardError403"
+          },
+          "404": {
+            "$ref": "#/components/responses/SupportBoardError404"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    },
+    "/support-board/blocks/{block_id}": {
+      "delete": {
+        "tags": [
+          "Support board"
+        ],
+        "summary": "내 작성자 차단 해제",
+        "parameters": [
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공 (Cache-Control: private, no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "block_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "block_id"
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SupportBoardError400"
+          },
+          "401": {
+            "$ref": "#/components/responses/SupportBoardError401"
+          },
+          "409": {
+            "$ref": "#/components/responses/SupportBoardError409"
+          },
+          "503": {
+            "$ref": "#/components/responses/SupportBoardError503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SupportBoardError": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "success",
+          "error",
+          "request_id"
+        ]
+      },
+      "SupportBoardCapabilities": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "READ_ONLY",
+              "OPEN"
+            ]
+          },
+          "terms": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "accepted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "version",
+              "url",
+              "accepted"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "mode",
+          "terms"
+        ]
+      },
+      "SupportBoardPost": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "BUG_REPORT",
+              "USAGE_QUESTION",
+              "FEATURE_REQUEST"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "author_label": {
+            "type": "string",
+            "enum": [
+              "익명"
+            ]
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "requested_audience": {
+            "type": "string",
+            "enum": [
+              "PRIVATE",
+              "BOARD"
+            ]
+          },
+          "publication_status": {
+            "type": "string",
+            "enum": [
+              "PRIVATE",
+              "PENDING",
+              "PUBLISHED",
+              "HIDDEN",
+              "WITHDRAWN"
+            ]
+          },
+          "workflow_status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "IN_REVIEW",
+              "ANSWERED",
+              "CLOSED"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_developer_reply_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "post_id",
+          "category",
+          "title",
+          "author_label",
+          "published_at"
+        ]
+      },
+      "SupportBoardPostDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SupportBoardPost"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "is_mine": {
+                "type": "boolean"
+              },
+              "can_reply": {
+                "type": "boolean"
+              },
+              "can_report": {
+                "type": "boolean"
+              },
+              "can_report_author": {
+                "type": "boolean"
+              },
+              "can_block_author": {
+                "type": "boolean"
+              },
+              "replies": {
+                "$ref": "#/components/schemas/SupportBoardReplyPage"
+              }
+            },
+            "required": [
+              "body",
+              "is_mine",
+              "can_reply",
+              "can_report",
+              "can_report_author",
+              "can_block_author",
+              "replies"
+            ]
+          }
+        ]
+      },
+      "SupportBoardReply": {
+        "type": "object",
+        "properties": {
+          "reply_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author_kind": {
+            "type": "string",
+            "enum": [
+              "AUTHOR",
+              "DEVELOPER"
+            ]
+          },
+          "author_label": {
+            "type": "string",
+            "enum": [
+              "익명",
+              "개발자"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "OWNER_ONLY",
+              "BOARD"
+            ]
+          }
+        },
+        "required": [
+          "reply_id",
+          "author_kind",
+          "author_label",
+          "body",
+          "created_at"
+        ]
+      },
+      "SupportBoardBlock": {
+        "type": "object",
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "block_id",
+          "created_at"
+        ]
+      },
+      "SupportBoardPostPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportBoardPost"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "SupportBoardReplyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportBoardReply"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "SupportBoardBlockPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportBoardBlock"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "SupportBoardCreatePost": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "BUG_REPORT",
+              "USAGE_QUESTION",
+              "FEATURE_REQUEST"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "PRIVATE",
+              "BOARD"
+            ],
+            "default": "PRIVATE"
+          }
+        },
+        "required": [
+          "category",
+          "title",
+          "body"
+        ]
+      },
+      "SupportBoardCreateReply": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "SupportBoardCreateReport": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "POST",
+              "AUTHOR",
+              "OFFICIAL_REPLY"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "SPAM",
+              "ABUSE",
+              "PERSONAL_INFORMATION",
+              "OTHER"
+            ]
+          },
+          "reply_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "OFFICIAL_REPLY에서 필수. 해당 글의 노출 중인 공식 공개 답변."
+          }
+        },
+        "required": [
+          "target",
+          "reason"
+        ]
+      }
+    },
+    "responses": {
+      "SupportBoardError400": {
+        "description": "VALIDATION_ERROR / PROFILE_SETUP_REQUIRED",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      },
+      "SupportBoardError401": {
+        "description": "UNAUTHORIZED",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      },
+      "SupportBoardError403": {
+        "description": "SUPPORT_WRITE_RESTRICTED / SUPPORT_REPORT_SELF / SUPPORT_BLOCK_SELF",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      },
+      "SupportBoardError404": {
+        "description": "SUPPORT_POST_NOT_FOUND",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      },
+      "SupportBoardError409": {
+        "description": "ACCOUNT_DELETION_IN_PROGRESS / 게시판 상태 또는 요청 키 충돌",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      },
+      "SupportBoardError429": {
+        "description": "SUPPORT_RATE_LIMITED",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "다음 시간 구간까지 남은 초",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "SupportBoardError503": {
+        "description": "SUPPORT_BOARD_DISABLED / SUPPORT_BOARD_READ_ONLY / SUPPORT_BOARD_UNAVAILABLE",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupportBoardError"
+            }
+          }
+        }
+      }
+    }
+  }
+}

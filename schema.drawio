@@ -66,4 +66,23 @@
       </root>
     </mxGraphModel>
   </diagram>
+  <diagram id="support-board-schema" name="고객 지원 게시판">
+    <mxGraphModel page="1" pageScale="1" pageWidth="1500" pageHeight="850" grid="1" gridSize="10">
+      <root>
+        <mxCell id="0"/><mxCell id="1" parent="0"/>
+        <mxCell id="support_users" value="users&#10;PK user_id&#10;account_status / profile_completed_at" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="550" y="40" width="380" height="90" as="geometry"/></mxCell>
+        <mxCell id="support_posts" value="support_posts&#10;PK post_id / 작성자 → users SET NULL&#10;초기 공개 범위 고정 / 노출·진행 상태&#10;탈퇴 시 본문·공개 범위 보존" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="70" y="200" width="410" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_replies" value="support_replies&#10;PK reply_id / post_id → support_posts&#10;작성 주체 / OWNER_ONLY 또는 BOARD 고정&#10;공개 답변은 운영자가 검토해 등록" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="70" y="420" width="410" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_reports" value="support_reports&#10;신고자·대상 계정 → users CASCADE&#10;게시글 / 작성자 / 공개 답변&#10;신고자와 대상별 중복 금지" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="550" y="420" width="380" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_controls" value="support_user_blocks / support_terms_acceptances&#10;support_write_restrictions&#10;계정 → users CASCADE&#10;차단 대상 / 약관 버전 / 제한 만료" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="550" y="200" width="380" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_counters" value="support_idempotency_receipts / support_write_rate_limits&#10;계정 → users CASCADE / 요청 해시와 결과 ID&#10;한도 PK (user_id, operation, window_start)&#10;새 문의 10건 / 추가 설명 100건" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="990" y="200" width="420" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_ops" value="support_board_operators / support_moderation_actions&#10;운영자는 OS 사용자명과 DB 역할로 확인&#10;운영 감사에는 대상 객체·작업·시각·사유 코드 저장" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="990" y="420" width="420" height="145" as="geometry"/></mxCell>
+        <mxCell id="support_posts_users" edge="1" parent="1" source="support_posts" target="support_users" style="endArrow=block;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="support_replies_posts" edge="1" parent="1" source="support_replies" target="support_posts" style="endArrow=block;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="support_controls_users" edge="1" parent="1" source="support_controls" target="support_users" style="endArrow=block;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="support_counters_users" edge="1" parent="1" source="support_counters" target="support_users" style="endArrow=block;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="support_reports_replies" edge="1" parent="1" source="support_reports" target="support_replies" style="endArrow=block;html=1;"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

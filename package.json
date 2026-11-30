@@ -9,6 +9,7 @@
     "build": "tsc",
     "test": "npm run build && node --test test/*.test.cjs",
     "test:integration": "RUN_CACHE_INTEGRATION=true node --test test/cacheIntegration.test.cjs",
+    "test:support-board-integration": "npm run build && RUN_SUPPORT_BOARD_INTEGRATION=true SUPPORT_BOARD_INTEGRATION_ALLOW_SCHEMA_RESET=true DB_HOST=127.0.0.1 DB_PORT=55435 DB_NAME=shift_calendar_support_test DB_USER=support_test DB_PASSWORD=support_test_local_only DB_SSL=false node --test test/supportBoardIntegration.test.cjs",
     "test:shift-alarm-integration": "npm run build && RUN_SHIFT_ALARM_INTEGRATION=true SHIFT_ALARM_INTEGRATION_ALLOW_SCHEMA_RESET=true DB_HOST=127.0.0.1 DB_PORT=55432 DB_NAME=shift_calendar_group_debug DB_USER=group_debug DB_PASSWORD=group_debug_local_only DB_SSL=false node --test test/shiftAlarmIntegration.test.cjs",
     "debug:group-db:up": "docker compose -f test/fixtures/groupDebug.compose.yml up -d --wait",
     "debug:group-db:down": "docker compose -f test/fixtures/groupDebug.compose.yml down --volumes --remove-orphans",
