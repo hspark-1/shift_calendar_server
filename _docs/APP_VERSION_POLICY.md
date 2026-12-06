@@ -91,11 +91,11 @@ Router (no-store, platform/update_channel 단일값 검증)
 
 ### 로컬 강제 업데이트 화면 QA (2026-12-06)
 
-현재 개발 PC의 Git 제외 파일 `.vscode/app-version-policy-qa.cjs`는 기존 정책 코드·Express·ts-node에만 의존하는 정책 전용 테스트 서버다. 사용자 요청에 따라 미리 전체 GET 및 서명을 대조한 공식 빌드3의 메타데이터와 최소 호환1을 저장했다. 운영용 소스의 `android_apk_version_policy`는 NONE/0을 유지한다. `.vscode/launch.json`의 **Debug local APK policy QA (no DB)** 또는 서버 프로젝트 루트의 `node .vscode/app-version-policy-qa.cjs`로 실행한다. 같은 3000 포트의 정상 API 서버와 동시에 실행하지 않는다. 이 QA 서버는 정책 경로만 제공하며 DB/사용자 API는 실행하지 않는다.
+현재 개발 PC의 Git 제외 파일 `.vscode/app-version-policy-qa.cjs`는 기존 정책 코드·Express·ts-node에만 의존하는 정책 전용 테스트 서버다. 최초 빌드3/최소1로 화면을 검증한 뒤 사용자 공개 빌드7의 전체 GET 및 서명을 대조하여 현재 설정을 빌드7/최소1/최신호환2로 갱신했다. 운영용 소스의 `android_apk_version_policy`는 NONE/0을 유지한다. `.vscode/launch.json`의 **Debug local APK policy QA (no DB)** 또는 서버 프로젝트 루트의 `node .vscode/app-version-policy-qa.cjs`로 실행한다. 같은 3000 포트의 정상 API 서버와 동시에 실행하지 않는다. 이 QA 서버는 정책 경로만 제공하며 DB/사용자 API는 실행하지 않는다.
 
 - 로컬 기준 변경: QA 파일의 `qa_settings.minimum_compatibility_version` 수정 후 QA 서버 재시작. 1이면 호환0 차단, 0이면 차단 비활성. 등록된 APK의 실제 호환2보다 최소값을 높일 수 없다.
 - 앱은 Debug 직접 배포 로컬 호환0 구성으로 실행한다. 홈→복귀/재실행에서 정책을 다시 조회한다.
-- 빌드6 기기에서 강제 화면과 '설치 가능한 새 버전이 아직 제공되지 않았어요' 및 업데이트 버튼 비활성을 실제로 확인했다. 빌드3보다 높은 빌드6에서 버튼이 비활성인 것은 정상적인 다운그레이드 방지다.
+- 최초 빌드3 정책에서 빌드6 기기에 강제 화면과 업데이트 버튼 비활성을 확인했다. 공개 빌드7 정책으로 갱신·재시작 후 실기기에서 최신 v1.2.0(7)·62.5 MB 및 업데이트 버튼 활성까지 확인했다. 실제 기기 다운로드/설치는 사용자 승인 테스트로 남겼다. APK는 파일명만으로 자동 선택하지 않으며 새 파일 공개 후 정책 메타데이터도 함께 갱신해야 한다.
 - 테스트 종료: QA 최소0으로 재시작 또는 정상 API 서버의 v2 NONE/0을 앱에서 재조회하여 차단 캐시를 해제한다. QA 실행을 중단하고 정상 서버 실행 구성을 사용한다. 파일은 현재 PC 로컬용이며 공개/자동 배포 정본이 아니다.
 
 ### v2 롤백
