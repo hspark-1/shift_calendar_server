@@ -1,10 +1,107 @@
 # 앱 API 호환 버전과 강제 업데이트
 
-## 목적과 버전 구분
+## Android 직접 배포 채널 v2 (2026-12-06)
+
+**상태: 서버 develop 구현 및 로컬 검증. Stage/운영 미배포, APK 광고 비활성(NONE/0).** 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+
+### 공개 API 계약
+
+| 요청 | HTTP | 응답 |
+|---|---|---|
+| `GET /api/v1/app/version-policy?platform=IOS` | 200 | schema 1, 최소2, `https://apps.apple.com/kr/app/id6831957246` |
+| `GET /api/v1/app/version-policy?platform=ANDROID` | 200 | schema 1, 최소2, `https://play.google.com/store/apps/details?id=com.hspark.shiftmate` |
+| `GET /api/v1/app/version-policy?platform=ANDROID&update_channel=APK` | 200 | schema 2, 독립 APK/NONE 정책 |
+| `GET /api/v1/app/version-policy?platform=IOS&update_channel=APK` 또는 잘못된 query | 400 | `VALIDATION_ERROR` |
+| 선택 정책 설정 오류 | 503 | `APP_VERSION_POLICY_UNAVAILABLE` |
+
+`platform`은 필수 단일 문자열 IOS/ANDROID, `update_channel`은 생략 또는 ANDROID의 정확한 단일 문자열 APK만 허용한다. 빈 값/대소문자 불일치/중복/배열/객체는 400. 기존 v1 응답에는 v2 필드를 추가하지 않는다. 200/400/503에 `Cache-Control: no-store`, `X-Request-ID`가 있다. 오류에는 기존 `success:false`, `error:{code,message}`, `request_id`를 반환한다. 400의 기존 `errors`에는 입력 원문이 없다. 503 안내는 `업데이트 정보를 확인하지 못했습니다.`이며 로그에는 안전한 설정 필드명(`ANDROID.APK.<field>`)·오류 코드·request ID를 남긴다. 인증/JWT 갱신·개인 정보·DB 접근은 없다.
+
+초기 소스의 신규 채널 실제 응답:
+
+```json
+{
+  "success": true,
+  "data": {
+    "schema_version": 2,
+    "platform": "ANDROID",
+    "minimum_compatibility_version": 0,
+    "latest_compatibility_version": null,
+    "latest_version": null,
+    "latest_build_number": null,
+    "update_method": "NONE",
+    "update_url": null,
+    "apk_size_bytes": null,
+    "apk_sha256": null,
+    "apk_package_name": null,
+    "apk_signing_certificate_sha256": null,
+    "message": "현재 제공되는 업데이트가 없습니다."
+  }
+}
+```
+
+### v2 필드 검증
+
+모든 필드 필수 존재. APK일 때 메타데이터는 전부 non-null, NONE일 때 APK 메타데이터는 모두 null이다.
+
+| 필드 | APK | NONE |
+|---|---|---|
+| `schema_version` | 정수 2 | 정수 2 |
+| `platform` | ANDROID | ANDROID |
+| `minimum_compatibility_version` | 정수 0~2147483647 | 0 |
+| `latest_compatibility_version` | 최소값 이상, 정수 0~2147483647 | null |
+| `latest_version` | 실제 versionName, X.Y.Z (각 숫자 0 또는 leading zero 없는 양의 정수) | null |
+| `latest_build_number` | 실제 versionCode 정수 1~2147483647 | null |
+| `update_method` | APK | NONE |
+| `update_url` | 정확한 `https://www.shiftmate.co.kr/download/ShiftMate-X.Y.Z-N-android.apk` | null |
+| `apk_size_bytes` | 정수 1~536870912 (512 MiB) | null |
+| `apk_sha256` | 최종 서명 APK 전체 SHA-256, 소문자 hex 64자리, 콜론 없음 | null |
+| `apk_package_name` | `com.hspark.shiftmate` | null |
+| `apk_signing_certificate_sha256` | 실제 단일 signer 인증서 SHA-256, 소문자 hex 64자리, 콜론 없음 | null |
+| `message` | trim 후 1~300자 | 동일 |
+
+URL은 검증된 표시 버전과 빌드로 생성한 문자열과 완전히 일치해야 한다. 다른 host/HTTP/port(443 포함)/userinfo/query/fragment/인코딩/여분 경로/공백은 거절한다. URL redirect와 실제 파일의 일치 여부는 출시 검증에서 확인한다(서비스는 네트워크로 URL을 요청하지 않음). 파일명, 버전, 빌드, 실제 메타데이터를 함께 변경한다. 표시 버전/빌드 증가로 호환 번호가 자동 증가하지 않고, 호환 번호가 바뀌는 것은 실제 새 API 규격 지원 때만 가능하다. 이전보다 높은 versionCode 검사는 출시 인수에서 이전 아티팩트와 대조한다. 정적 서비스는 배포 이력을 저장하지 않는다.
+
+APK 응답 예: 최소2/최신호환2, versionName 1.3.0, 최신 빌드5, size 65000000, 예시 해시/인증서 값은 [OpenAPI directApk 예시](../src/openapi/appVersionPolicyOpenApi.json)에 있다. **가상의 계약 테스트 값이며 실제 파일로 사용하지 않는다.** 빌드4/호환2 앱은 최소2에서 차단되지 않으며 더 큰 build-number를 선택 업데이트로 안내할 수 있다.
+
+### 정책 정본 및 흐름
+
+`src/config/appVersionPolicy.ts`에 있는 기존 `app_version_policies`(v1)과 불변 `android_apk_version_policy`(v2)를 독립 관리한다. APK/NONE discriminated union으로 타입을 분리하고 `createAndroidApkVersionPolicy(settings)`가 모든 필드와 교차 조건을 검사한다. `validateAppVersionPolicyConfiguration()`은 양 플랫폼 v1 및 v2를 DB 연결/listen 전에 검증한다. 설정 불일치는 API 시작 실패로 처리한다.
+
+```text
+Router (no-store, platform/update_channel 단일값 검증)
+ → validateRequestMiddleware
+ → AppVersionPolicyController (채널 선택)
+ → getAppVersionPolicy(platform) / getAndroidApkVersionPolicy()
+ → appVersionPolicy.ts (불변 소스 설정)
+ → 기존 success/error DTO
+```
+
+`APP_UPDATE_*`·추가 env override·DB/migration/seed 없음. 동일 서버 이미지의 정책은 동일하므로 Stage APK 실험은 별도 격리 QA 인스턴스/검토된 빌드에서 수행한다. 실제 운영 이미지에 테스트값을 넣지 않는다. 기존 v1 router mount, 서버 시작 검증 호출, OpenAPI 병합은 그대로 재사용한다.
+
+### FE 연계 및 릴리스 인수
+
+- 직접 배포 Android 빌드4 이상에서만 v2를 요청한다. iOS/Play/빌드3은 기존 v1을 유지한다. 구서버 v1 fallback은 FE에서 처리하되 Play URL을 APK 설치원으로 사용하지 않는다. 채널별 정책 캐시를 분리하고 최신 정책을 재확인한 뒤 다운로드한다.
+- APK가 없는 초기 계약을 먼저 배포한다. build4 수동 설치 후 격리 QA에서 실제 동일 서명 build5(호환2)를 대상으로 선택 업데이트와 별도 필수 업데이트 테스트를 한다. 실제 정식 배포 서명 전환 및 사용자 데이터 보존 인수는 FE/운영 별도 승인 사항이다. Debug 인증서는 QA 전용이다.
+- 출시 담당자는 완전한 단일 APK(분할 APK/AAB 제외)의 manifest package/versionName/versionCode, FE 증빙 호환 번호, 이전 릴리스 대비 증가 build-number, 기존 설치 앱과 호환되는 단일 signer를 확인한다. `apksigner verify --verbose --print-certs <APK>`, SHA-256 및 정확한 바이트 수를 최종 산출물에서 추출·대조한다. 해시 검증만으로 서명 검증을 대체하지 않는다.
+- 기존 www Nginx 다운로드 경로를 재사용한다. 운영 담당자가 현재 vhost 설정/파일 실제 경로·권한·root 관리, GET/HEAD만 허용, 심볼릭 링크 차단, autoindex off, 정확한 파일명/MIME/attachment/no-store/nosniff 및 TLS를 확인한다. 업로드 완료 후 해시 검증하고 새 파일명으로 원자적으로 공개하며, 기존 파일을 덮어쓰거나 redirect하지 않는다. 서명키/keystore/비밀값을 APK 또는 웹 디렉터리에 두지 않는다.
+- 외부에서 HEAD 200·MIME `application/vnd.android.package-archive`·크기·파일명·헤더를 확인하고 **전체 GET** 다운로드로 SHA-256/길이/서명/패키지/빌드를 원본과 대조한다. HEAD만으로 해시 검증 완료가 아니다. 제한 외 파일/디렉터리 목록 거부 및 기존 지원/개인정보 페이지·Stage/운영 API health도 확인한다.
+- 파일 공개 인수 후 소스의 `android_apk_version_policy` 객체 한 건 전체를 바꿔 검토·테스트·빌드·배포한다. 기존 최소값을 유지하거나 최초 검증된 2 이하부터 활성화한다. 프록시 query 전달 및 200/400/503 no-store, 실제 정책 및 앱 사용자 승인 설치/데이터 유지·iOS/Play 회귀를 검증한다. 기존 파일 보존/정책 변경·롤백 결과를 기록한다. legacy 지원 종료·최소값 인상은 별도 승인이다.
+
+2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 새 APK 아티팩트, Stage/운영 v2 배포, 실기기 설치 및 새 파일 전체 외부 GET 인수는 미수행이다.
+
+### v2 롤백
+
+1. 문제가 있는 APK 채널만 최소값을 이전 허용값 또는 정상 NONE/0으로 바꾸고 재빌드·배포한다. v2 응답 200을 먼저 확인하고 차단 캐시 해제를 인수한다. endpoint 제거 또는 schema 1로만 회귀하면 이미 차단된 앱이 풀리지 않을 수 있다.
+2. 새 다운로드 광고 중지가 필요하면 NONE 전환 후 문제 파일만 격리한다. 과거 파일을 같은 이름으로 바꾸지 않고 기존 지원/개인정보/API를 유지한다.
+3. 더 높은 빌드가 이미 설치된 기기는 강제 다운그레이드/데이터 삭제 대신 같은 신뢰 서명과 더 높은 빌드의 수정 APK로 복구한다. 실제 API 호환성 변경과 최소값을 함께 검토한다.
+
+**Behavior change**: 직접 배포 채널을 명시한 Android만 schema 2를 받는다. legacy 응답/인증·DB·일정은 변경하지 않는다. 결정은 [ADR-0063](DECISIONS.md#adr-0063-android-apk-직접-배포-채널의-버전-정책을-분리한다), 로컬 시험과 배포 현황은 [WORKLOG](WORKLOG.md#2026-12-06)를 참조한다.
+
+## 목적과 버전 구분 (기존 v1 이력)
 
 2026-11-08 사용자 요청: 서버 배포로 구버전 앱과 호환되지 않을 때 앱 이용을 차단하고 업데이트로 안내한다. 판정 기준은 App Store 출시 여부가 아닌 별도 API 호환 번호다.
 
-| 값 | 현재 값 | 변경 시점 |
+| 값 | 2026-11-23 확인값 | 변경 시점 |
 |---|---|---|
 | `AppConstants.api_compatibility_version` | `2` | 앱이 새로운 서버 호환 규격을 지원하도록 구현했을 때 코드와 함께 증가 |
 | 사용자에게 표시하는 앱 버전 | `1.1.0` | 스토어 새 버전 출시 |
@@ -36,7 +133,7 @@ CupertinoApp.builder → AppUpdateGate (Navigator 전체를 감쌈)
 - 조회/파싱 실패 시 이미 알고 있는 차단 정책은 유지한다. 캐시도 없는 최초 조회 실패(미배포 404 포함)는 앱을 허용한다. 따라서 이 게이트는 서버의 인증/인가나 구 API 차단을 대체하지 않으며 오프라인 최초 사용의 강제 차단을 보장하지 않는다. 캐시 저장 장애가 현재 수신한 차단 정책을 무효화하지는 않는다.
 - 업데이트는 `url_launcher 6.3.2`의 externalApplication으로 연다. 6.3.3은 Dart 3.11을 요구해 현재 3.10.4와 호환되지 않으므로 6.3.2를 고정했다. 열기 실패는 차단 화면 안에서 재시도를 안내한다.
 
-## 서버 계약
+## 서버 기존 v1 계약
 
 `GET /api/v1/app/version-policy?platform=IOS` (`IOS` 또는 `ANDROID`, 인증 없음).
 
@@ -58,9 +155,9 @@ CupertinoApp.builder → AppUpdateGate (Navigator 전체를 감쌈)
 - 잘못된 query는 400 `VALIDATION_ERROR`, 잘못된 운영 설정은 안전한 503 `APP_VERSION_POLICY_UNAVAILABLE`이다. 서버는 no-store 응답·request ID·설정 필드명만 담은 구조화 오류 로그를 사용하며 DB를 읽거나 쓰지 않는다.
 - 서버 구현은 기존 main 작업 보존을 위해 `develop` 기반 `codex/app-compatibility-policy` 분리 작업 트리에 준비했다. 실제 배포/운영 env 변경/DB 변경은 수행하지 않았다.
 
-## 서버 소스 설정 (현재 정본)
+## 서버 소스 설정 (기존 v1 정본)
 
-`src/config/appVersionPolicy.ts`의 `app_version_policies`만 수정한다. env override와 환경별 자동 분기는 없으며 같은 이미지의 정책은 동일하다.
+기존 v1 정책은 `src/config/appVersionPolicy.ts`의 `app_version_policies`에서 수정한다. 신규 v2는 위 독립 설정을 사용한다. env override와 환경별 자동 분기는 없으며 같은 이미지의 정책은 동일하다.
 
 ```typescript
 IOS: {
@@ -110,11 +207,12 @@ ANDROID: {
 
 | 파일 | 역할 / 의존성 / 사용 예 |
 |---|---|
-| `src/services/appVersionPolicyService.ts` | 소스 설정·플랫폼/URL 검증·DTO. DB 의존 없음. 예: `getAppVersionPolicy("IOS")`, API 시작 시 `validateAppVersionPolicyConfiguration()`. |
-| `src/controllers/appVersionPolicyController.ts` | Express 응답·구조화 오류·request ID. 예: 공개 GET handler. |
-| `src/routes/appVersionPolicyRoutes.ts` | express-validator query 검증과 Controller 연결. 예: v1 router에 mount. |
-| `src/openapi/appVersionPolicyOpenApi.json` | 공개 요청·응답·400/503 명세. 예: openapi.ts가 기존 Swagger에 합침. |
-| `test/appVersionPolicy.test.cjs` | Node test와 실제 로컬 Express HTTP로 공개 접근·query·설정/URL 경계·오류 비노출 검사. 예: 빌드 후 `node --test test/appVersionPolicy.test.cjs`. |
+| `src/config/appVersionPolicy.ts` | v1 플랫폼별 및 v2 APK/NONE 불변 타입·정본. 외부 의존성 없음. 실제 APK 출시 인수 후 `android_apk_version_policy` 전체를 변경한다. |
+| `src/services/appVersionPolicyService.ts` | 소스 설정·플랫폼/URL 및 APK 필드 검증·DTO. DB 의존 없음. 예: `getAppVersionPolicy("IOS")`, `getAndroidApkVersionPolicy()`, API 시작 시 `validateAppVersionPolicyConfiguration()`. |
+| `src/controllers/appVersionPolicyController.ts` | Express 채널 분기·응답·구조화 오류·request ID. 예: 공개 GET handler. |
+| `src/routes/appVersionPolicyRoutes.ts` | no-store 설정, express-validator 및 원본 query 단일값 검증, Controller 연결. 예: 기존 v1 router에 mount. |
+| `src/openapi/appVersionPolicyOpenApi.json` | 공개 요청·v1/v2 oneOf 및 APK/NONE 필수/nullable 스키마·200/400/503 예시와 헤더. 예: openapi.ts가 기존 Swagger에 합침. |
+| `test/appVersionPolicy.test.cjs` | Node test와 실제 로컬 Express HTTP로 기존 v1 및 v2 NONE/APK 전환·query·설정/URL/해시/크기/버전 경계·오류 비노출·시작 실패·DB 미접근·Swagger 검사. 예: 빌드 후 `node --test test/appVersionPolicy.test.cjs`. |
 
 서버 요청은 Router → query validateRequestMiddleware → Controller → 소스 설정 Service 순서다. query 오류는 400 VALIDATION_ERROR, 서비스 설정 오류는 503 APP_VERSION_POLICY_UNAVAILABLE이며 기존 logError가 configuration_field·코드·request ID만 기록한다. API 시작 시 설정을 검증한다. strict TypeScript build와 신규 5개+기존 선택 회귀를 합친 23개 테스트 통과. 전체 npm test 및 실제 운영 배포·스토어 E2E는 수행하지 않았다.
 

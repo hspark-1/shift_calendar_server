@@ -2,7 +2,7 @@
   "tags": [
     {
       "name": "App Update",
-      "description": "스토어 버전과 독립적인 앱 API 호환 정책"
+      "description": "스토어 버전과 독립적인 앱 API 호환 정책 및 Android 직접 배포 업데이트"
     }
   ],
   "paths": {
@@ -11,8 +11,8 @@
         "tags": [
           "App Update"
         ],
-        "summary": "플랫폼별 최소 API 호환 번호 조회",
-        "description": "로그인 불필요. 앱 내부 api_compatibility_version이 minimum_compatibility_version보다 낮으면 업데이트 필요. 같은 값은 허용. 0이면 차단 비활성. 스토어 버전/빌드 번호와 무관. 정책은 src/config/appVersionPolicy.ts에서 관리하며 변경 후 서버를 재빌드·배포합니다. 환경변수로 덮어쓰지 않습니다.",
+        "summary": "플랫폼 및 배포 채널별 앱 업데이트 정책 조회",
+        "description": "로그인 불필요. update_channel 생략 시 기존 schema 1 Store 정책, ANDROID와 APK를 함께 지정한 경우에만 schema 2 직접 배포 정책(APK 또는 NONE)을 반환합니다. 두 채널의 최소 호환 번호는 독립적입니다. 앱 내부 api_compatibility_version이 최소값보다 낮으면 업데이트 필요, 같은 값 이상은 허용, 0이면 차단 비활성입니다. 최신 APK의 versionName/versionCode는 API 호환 번호와 독립적이며, 설치 대상은 더 높은 versionCode여야 합니다. 정책은 src/config/appVersionPolicy.ts에서 관리하며 변경 후 서버를 재빌드·배포합니다. 환경변수 override, DB 접근, 로그인·토큰 갱신은 없습니다.",
         "security": [],
         "parameters": [
           {
@@ -24,6 +24,19 @@
               "enum": [
                 "IOS",
                 "ANDROID"
+              ]
+            },
+            "description": "필수 단일 문자열. 중복, 배열, 객체는 허용하지 않습니다."
+          },
+          {
+            "in": "query",
+            "name": "update_channel",
+            "required": false,
+            "description": "생략 시 v1 유지. ANDROID에서만 정확한 단일 문자열 APK 허용. 빈 값, 중복, 배열, 객체, 다른 값 및 IOS+APK는 400.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "APK"
               ]
             }
           }
@@ -47,7 +60,84 @@
                       ]
                     },
                     "data": {
-                      "$ref": "#/components/schemas/AppVersionPolicy"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/AppVersionPolicy"
+                        },
+                        {
+                          "$ref": "#/components/schemas/AndroidApkVersionPolicy"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "examples": {
+                  "legacyIOS": {
+                    "summary": "IOS 기존 v1 정책",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "schema_version": 1,
+                        "platform": "IOS",
+                        "minimum_compatibility_version": 2,
+                        "update_url": "https://apps.apple.com/kr/app/id6831957246",
+                        "message": "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요."
+                      }
+                    }
+                  },
+                  "legacyANDROID": {
+                    "summary": "ANDROID 기존 v1 정책",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "schema_version": 1,
+                        "platform": "ANDROID",
+                        "minimum_compatibility_version": 2,
+                        "update_url": "https://play.google.com/store/apps/details?id=com.hspark.shiftmate",
+                        "message": "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요."
+                      }
+                    }
+                  },
+                  "directNone": {
+                    "summary": "v2 초기 배포 및 긴급 완화(NONE/0)",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "schema_version": 2,
+                        "platform": "ANDROID",
+                        "minimum_compatibility_version": 0,
+                        "latest_compatibility_version": null,
+                        "latest_version": null,
+                        "latest_build_number": null,
+                        "update_url": null,
+                        "apk_size_bytes": null,
+                        "apk_sha256": null,
+                        "apk_package_name": null,
+                        "apk_signing_certificate_sha256": null,
+                        "update_method": "NONE",
+                        "message": "현재 제공되는 업데이트가 없습니다."
+                      }
+                    }
+                  },
+                  "directApk": {
+                    "summary": "v2 APK (출시 후 가상 예시, 실제 배포값 아님)",
+                    "value": {
+                      "success": true,
+                      "data": {
+                        "schema_version": 2,
+                        "platform": "ANDROID",
+                        "minimum_compatibility_version": 2,
+                        "latest_compatibility_version": 2,
+                        "latest_version": "1.3.0",
+                        "latest_build_number": 5,
+                        "update_method": "APK",
+                        "update_url": "https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-5-android.apk",
+                        "apk_size_bytes": 65000000,
+                        "apk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "apk_package_name": "com.hspark.shiftmate",
+                        "apk_signing_certificate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                        "message": "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요."
+                      }
                     }
                   }
                 }
@@ -70,7 +160,7 @@
             }
           },
           "400": {
-            "description": "플랫폼 검증 실패",
+            "description": "플랫폼/채널 형식 또는 조합 검증 실패",
             "headers": {
               "Cache-Control": {
                 "description": "응답을 저장하지 않도록 no-store 지시자를 포함합니다.",
@@ -236,6 +326,225 @@
                 }
               }
             }
+          }
+        }
+      },
+      "AndroidApkVersionPolicy": {
+        "description": "직접 배포 전용 v2 정책. 모든 필드 필수. APK/NONE을 update_method로 구분합니다.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AndroidApkAvailablePolicy"
+          },
+          {
+            "$ref": "#/components/schemas/AndroidApkDisabledPolicy"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "update_method",
+          "mapping": {
+            "APK": "#/components/schemas/AndroidApkAvailablePolicy",
+            "NONE": "#/components/schemas/AndroidApkDisabledPolicy"
+          }
+        }
+      },
+      "AndroidApkAvailablePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema_version",
+          "platform",
+          "minimum_compatibility_version",
+          "latest_compatibility_version",
+          "latest_version",
+          "latest_build_number",
+          "update_method",
+          "update_url",
+          "apk_size_bytes",
+          "apk_sha256",
+          "apk_package_name",
+          "apk_signing_certificate_sha256",
+          "message"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID"
+            ]
+          },
+          "minimum_compatibility_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "latest_compatibility_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "최소 호환 번호 이상이며 APK 실제 내부 API 호환 번호."
+          },
+          "latest_version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "description": "APK 실제 versionName."
+          },
+          "latest_build_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "APK 실제 versionCode. 다음 출시에서 증가해야 합니다."
+          },
+          "update_method": {
+            "type": "string",
+            "enum": [
+              "APK"
+            ]
+          },
+          "update_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://www\\.shiftmate\\.co\\.kr/download/ShiftMate-(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-[1-9][0-9]*-android\\.apk$",
+            "description": "latest_version과 latest_build_number로 구성한 정확한 공식 HTTPS URL. query, fragment, port, userinfo, 경로 정규화, redirect 불허."
+          },
+          "apk_size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 536870912
+          },
+          "apk_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "최종 서명된 전체 APK SHA-256."
+          },
+          "apk_package_name": {
+            "type": "string",
+            "enum": [
+              "com.hspark.shiftmate"
+            ]
+          },
+          "apk_signing_certificate_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "단일 APK signer 인증서의 SHA-256. 파일 해시와 별도 검증."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "trim 후 비어 있지 않은 안내 문구."
+          }
+        }
+      },
+      "AndroidApkDisabledPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema_version",
+          "platform",
+          "minimum_compatibility_version",
+          "latest_compatibility_version",
+          "latest_version",
+          "latest_build_number",
+          "update_method",
+          "update_url",
+          "apk_size_bytes",
+          "apk_sha256",
+          "apk_package_name",
+          "apk_signing_certificate_sha256",
+          "message"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID"
+            ]
+          },
+          "minimum_compatibility_version": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "latest_compatibility_version": {
+            "type": "integer",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "latest_version": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "latest_build_number": {
+            "type": "integer",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "update_method": {
+            "type": "string",
+            "enum": [
+              "NONE"
+            ]
+          },
+          "update_url": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "apk_size_bytes": {
+            "type": "integer",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "apk_sha256": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "apk_package_name": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "apk_signing_certificate_sha256": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              null
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "trim 후 비어 있지 않은 안내 문구."
           }
         }
       }

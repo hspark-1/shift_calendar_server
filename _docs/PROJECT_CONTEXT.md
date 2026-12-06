@@ -1,5 +1,15 @@
 # 프로젝트 컨텍스트
 
+## Android 직접 배포 APK 업데이트 계약 (2026-12-06)
+
+- **Behavior change**: 로그인 없이 `GET /api/v1/app/version-policy?platform=ANDROID&update_channel=APK`를 요청할 때만 schema 2 APK/NONE 정책을 반환한다. `update_channel` 생략 시 기존 iOS/Android schema 1 DTO·Store URL·최소2를 유지한다. 잘못된 채널·플랫폼·조합·중복/배열/객체는 400이다.
+- 정책 정본은 [appVersionPolicy.ts](../src/config/appVersionPolicy.ts)다. 기존 `app_version_policies`와 독립된 불변 `android_apk_version_policy`를 추가했다. 현재 **develop 소스는 NONE/최소0, 모든 APK 메타데이터 null**이며 실제 APK 출시·Stage/운영 배포는 미수행이다. 환경변수 override와 DB/ORM/migration/seed 변경은 없다.
+- Router(no-store 및 단일 query 검증) → validateRequestMiddleware → Controller(채널 분기) → Service(설정/DTO 검증) → 기존 success/error 응답. 시작 시 양 플랫폼 v1과 v2를 DB 연결 전에 검증하며 런타임 설정 오류는 503 `APP_VERSION_POLICY_UNAVAILABLE` 및 값 원문 없는 설정 필드명 로그로 처리한다. 200/400/503 모두 no-store와 request ID를 제공한다.
+- APK 방식은 실제 versionName/versionCode/API 호환 번호/패키지/파일 바이트/전체 SHA-256/단일 signer 인증서 SHA-256을 필수 제공한다. URL은 정확한 `https://www.shiftmate.co.kr/download/ShiftMate-X.Y.Z-N-android.apk`만 허용하고 정책의 버전 및 빌드와 일치해야 한다. 동일 파일명 덮어쓰기와 redirect는 배포 절차에서 금지한다. 다운로드/서명 검증·사용자 승인 설치는 FE와 Android OS가 수행한다.
+- 공식 APK를 먼저 공개하고 외부 **전체 GET**으로 확인한 뒤 정책 전체를 원자적으로 수정·배포한다. 서비스는 실제 파일/인증서를 조회하거나 디렉터리를 자동 스캔하지 않는다. 긴급 롤백은 v2 endpoint 유지 및 정상 NONE/0(또는 이전 허용 최소값)을 먼저 배포한다. 최소값 인상은 별도 호환 규격·출시 인수 후 승인한다. 정책은 서버 인증/인가를 대체하지 않는다.
+- [서버·FE 계약/메타데이터 검증/파일별 역할/릴리스 및 롤백](APP_VERSION_POLICY.md#android-직접-배포-채널-v2-2026-12-06) · [ADR-0063](DECISIONS.md#adr-0063-android-apk-직접-배포-채널의-버전-정책을-분리한다) · [WORKLOG](WORKLOG.md#2026-12-06)
+
+
 ## 익명 고객 지원 게시판 서버 (2026-11-30)
 
 - `/api/v1/support-board`는 활성 로그인·가입 프로필 뒤에서 비공개 문의, 검토 후 공개, 공식 답변, 신고·차단을 제공한다. 기존 PostgreSQL의 계정·동작별 시간당 새 문의 10건, 추가 설명 100건을 별도로 적용한다.
@@ -161,7 +171,7 @@ Google 소스3d61f36과 기존 개인 일정1~5 변경을 포함한 origin/devel
 
 ## 앱 API 호환 정책 (2026-11-08)
 
-`GET /api/v1/app/version-policy?platform=IOS|ANDROID`를 로그인 없이 제공한다. 최소 호환 번호·스토어 URL·안내 문구는 `src/config/appVersionPolicy.ts`의 `app_version_policies`가 유일한 정본이며 양 플랫폼 현재 최소값은 2이다(2026-11-23 사용자 배포 요청). 호환1 앱은 업데이트가 필요하고 호환2 이상은 허용한다. env override는 지원하지 않는다. Router(query validation) → Controller(no-store/안전 오류) → Service(소스 설정 검증) 흐름이며 DB 변경은 없다. 값 0은 차단 비활성, 같은 호환 번호는 허용한다. 정책 변경은 소스 수정·검토 후 재실행 또는 재빌드·배포로 반영하고, 긴급 해제도 최소값 0의 정상 정책 endpoint를 유지한다. 신규 파일 역할·의존성·사용 예·롤백은 [APP_VERSION_POLICY.md](APP_VERSION_POLICY.md), 결정은 ADR-0041을 참조한다. 2026-11-23 사용자 즉시 적용 확정에 따라 develop→비공개 main 병합·CI·Stage/운영 배포를 완료했고, 양 환경 IOS/ANDROID 최소2·health/ready200을 확인했다. 상세 검증·롤백·실기기 인수 한계는 WORKLOG의 2026-11-23 항목을 따른다.
+`GET /api/v1/app/version-policy?platform=IOS|ANDROID`를 로그인 없이 제공한다. 기존 v1 최소 호환 번호·스토어 URL·안내 문구는 `src/config/appVersionPolicy.ts`의 `app_version_policies`가 정본이며 양 플랫폼 현재 최소값은 2이다(2026-11-23 사용자 배포 요청). 호환1 앱은 업데이트가 필요하고 호환2 이상은 허용한다. env override는 지원하지 않는다. Router(query validation) → Controller(no-store/안전 오류) → Service(소스 설정 검증) 흐름이며 DB 변경은 없다. 값 0은 차단 비활성, 같은 호환 번호는 허용한다. 정책 변경은 소스 수정·검토 후 재실행 또는 재빌드·배포로 반영하고, 긴급 해제도 최소값 0의 정상 정책 endpoint를 유지한다. 신규 파일 역할·의존성·사용 예·롤백은 [APP_VERSION_POLICY.md](APP_VERSION_POLICY.md), 결정은 ADR-0041을 참조한다. 2026-11-23 사용자 즉시 적용 확정에 따라 develop→비공개 main 병합·CI·Stage/운영 배포를 완료했고, 양 환경 IOS/ANDROID 최소2·health/ready200을 확인했다. 상세 검증·롤백·실기기 인수 한계는 WORKLOG의 2026-11-23 항목을 따른다.
 
 ## 1. 프로젝트 목적 & 사용자 시나리오
 

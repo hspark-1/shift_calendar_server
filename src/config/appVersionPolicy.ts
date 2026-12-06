@@ -6,6 +6,37 @@ export interface AppVersionPolicySettings {
   readonly message: string;
 }
 
+interface AndroidApkPolicyBaseSettings {
+  readonly minimum_compatibility_version: number;
+  readonly message: string;
+}
+
+export type AndroidApkVersionPolicySettings = AndroidApkPolicyBaseSettings & (
+  | {
+      readonly update_method: "APK";
+      readonly latest_compatibility_version: number;
+      readonly latest_version: string;
+      readonly latest_build_number: number;
+      readonly update_url: string;
+      readonly apk_size_bytes: number;
+      readonly apk_sha256: string;
+      readonly apk_package_name: "com.hspark.shiftmate";
+      readonly apk_signing_certificate_sha256: string;
+    }
+  | {
+      readonly update_method: "NONE";
+      readonly minimum_compatibility_version: 0;
+      readonly latest_compatibility_version: null;
+      readonly latest_version: null;
+      readonly latest_build_number: null;
+      readonly update_url: null;
+      readonly apk_size_bytes: null;
+      readonly apk_sha256: null;
+      readonly apk_package_name: null;
+      readonly apk_signing_certificate_sha256: null;
+    }
+);
+
 const update_message = "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.";
 
 // 정책 변경은 이 파일에서 검토하고 서버 재실행/재배포로 반영합니다.
@@ -21,4 +52,19 @@ export const app_version_policies: Readonly<Record<AppPlatform, AppVersionPolicy
     update_url: "https://play.google.com/store/apps/details?id=com.hspark.shiftmate",
     message: update_message,
   }),
+});
+
+// 직접 배포 채널 전용. 공개 APK 전체 검증·출시 승인 후에만 메타데이터를 한 번에 교체한다.
+export const android_apk_version_policy: AndroidApkVersionPolicySettings = Object.freeze({
+  minimum_compatibility_version: 0,
+  latest_compatibility_version: null,
+  latest_version: null,
+  latest_build_number: null,
+  update_method: "NONE",
+  update_url: null,
+  apk_size_bytes: null,
+  apk_sha256: null,
+  apk_package_name: null,
+  apk_signing_certificate_sha256: null,
+  message: "현재 제공되는 업데이트가 없습니다.",
 });

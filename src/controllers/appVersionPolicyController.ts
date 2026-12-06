@@ -1,11 +1,14 @@
 import type { Request, Response } from "express";
-import { getAppVersionPolicy, type AppPlatform } from "../services/appVersionPolicyService";
+import { getAndroidApkVersionPolicy, getAppVersionPolicy, type AppPlatform } from "../services/appVersionPolicyService";
 import { logError } from "../utils/logger";
 
 export function getVersionPolicy(req: Request, res: Response): void {
   try {
     res.setHeader("Cache-Control", "no-store");
-    res.json({ success: true, data: getAppVersionPolicy(req.query.platform as AppPlatform) });
+    const policy = req.query.update_channel === "APK"
+      ? getAndroidApkVersionPolicy()
+      : getAppVersionPolicy(req.query.platform as AppPlatform);
+    res.json({ success: true, data: policy });
   } catch (error) {
     logError("app_version_policy_failed", error, req.request_id);
     res.status(503).json({

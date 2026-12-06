@@ -4,6 +4,16 @@
 
 ## 2026-12-06
 
+### [DONE] Android 직접 배포 APK 업데이트 정책(v2) 서버 구현
+
+- 목적 — 프론트 요청서(2026-12-06)에 맞춰 기존 앱의 v1 Store 응답은 유지하고 Android 직접 배포용 무인증 APK 정책 조회 계약을 추가한다.
+- 변경·영향 — **Behavior change**: `platform=ANDROID&update_channel=APK`만 schema 2(독립 APK/NONE)를 반환한다. 초기 불변 소스 설정은 NONE/최소0/메타데이터 null이다. 기존 v1 IOS/ANDROID 최소2와 Store URL은 그대로다. query 중복·배열·객체/조합 검증, APK 전체 필수 필드/URL·버전·빌드/호환번호/크기/해시 경계, API 시작 검증, 안전한 503과 200/400/503 no-store/request ID를 적용했다. DB/ORM/migration/seed/env/인증/일정 수정은 없다. [ADR-0063](DECISIONS.md#adr-0063-android-apk-직접-배포-채널의-버전-정책을-분리한다)
+- 파일 — [소스 설정](../src/config/appVersionPolicy.ts), [서비스](../src/services/appVersionPolicyService.ts), [라우트](../src/routes/appVersionPolicyRoutes.ts), [컨트롤러](../src/controllers/appVersionPolicyController.ts), [OpenAPI](../src/openapi/appVersionPolicyOpenApi.json), [정책 테스트](../test/appVersionPolicy.test.cjs), [서버·FE 계약/출시 인수](APP_VERSION_POLICY.md#android-직접-배포-채널-v2-2026-12-06), PROJECT_CONTEXT, DECISIONS, WORKLOG. 기존 mount·start 검증 및 Swagger 병합을 재사용한다.
+- 테스트 — `npm run build` strict TypeScript 통과. 정책 테스트 19건 전부 통과(기존 10·신규 9). 실제 격리 로컬 Express HTTP에서 v1 DTO 정확히 일치, v2 NONE→가상 APK(최소2/호환2/빌드5)→최소0 APK→NONE/0, query 오류, 안전 로그·시작 실패, env 무시·DB 호출 0, 생성 OpenAPI 계약을 검증했다. 신규 값은 테스트에서만 주입했으며 실제 APK가 아니다. 전체 `npm test` 168 pass/3 fail/19 skip; 변경 전 HEAD의 추적 파일 임시 사본에서도 Apple 배포용 SQL/Compose 누락 및 Apple 운영 가이드 기대 문구 불일치 3건이 동일하게 실패(157 pass/3 fail/21 skip, 로컬 비추적 그룹 migration 자료 유무로 2건 skip 차이). 신규 실패 0건. 프로젝트에 독립 lint 스크립트/설정은 없으며 strict TypeScript, test JavaScript 문법, OpenAPI JSON 파싱, `git diff --check` 통과.
+- 공개 경로 확인 — 기존 QA 빌드2 공식 HTTPS HEAD 200(65,327,462 bytes·APK MIME·정확한 attachment·no-store·nosniff·redirect 없음), 다운로드 디렉터리 404, 지원/개인정보·Stage/운영 API health 200. 읽기 전용 확인이며 Nginx 설정·파일권한/새 APK 및 전체 외부 GET·서명 대조를 완료한 것은 아니다.
+- 롤백 — v2 클라이언트 사용 전에는 변경 커밋 복원 가능. 사용 후는 endpoint를 유지하고 v2 최소값 완화 또는 NONE/0 200을 먼저 제공해서 캐시 차단을 해제한다. 기존 Store 정책·사용자 데이터·공개 웹 경로를 유지한다.
+- 다음 — Stage/운영 v2 미배포, APK 미활성. 빌드4/5 실제 아티팩트 및 정식 서명 인수, 서버의 내부 Nginx 설정/권한과 새 파일 전체 GET 검증, 격리 Stage 정책 전환 및 FE 실기기 데이터 유지 설치, 출시 승인 필요. 원격 push·배포 및 호환 최소값 인상은 수행하지 않는다.
+
 ### [DONE] 그룹 초대 응답 개선 변경사항 커밋 전 검증
 
 - 목적 — 2026-12-04에 완료한 그룹 초대 지연 응답 및 로그 분류 변경사항을 develop 브랜치의 단일 커밋으로 정리한다.
