@@ -4,6 +4,15 @@
 
 ## 2026-12-06
 
+### [TODO] Android APK 최소 호환2 활성화 및 Stage·운영 배포
+
+- 목적 — 사용자 요청으로 세 채널 모두 최소 API 호환 번호2를 적용한다.
+- 범위 — iOS/Play 정책은 기존 최소2 유지. APK 채널을 NONE/0→검증된 공개 빌드7 APK/최소2로 변경한다. 현재 공개 APK는 기존 QA 서명과 동일하며 정식 키 전환·파일 교체·DB/env/일정 API 변경은 없다.
+- 사전 검증 — 실제 manifest 1.2.0+7/패키지 com.hspark.shiftmate·FE 호환2, 공개 HEAD200/no-store/정확한 MIME, 전체 GET 원본 byte 일치·SHA-256/단일 signer·65,577,782 bytes 확인.
+- 로컬 검증 — strict TypeScript build 및 정책 회귀 19/19 통과(실제 빌드7·최소2 응답 포함).
+- 다음 — 소스 설정·정본 회귀, 비공개 main 전체 회귀와 자동 CI, 양 환경 실제 정책 확인. 문제 시 APK 채널만 정상 NONE/0 또는 이전 최소값으로 완화한다.
+
+
 ### [DONE] Android APK 채널 Stage·운영 배포
 
 - 목적 — 사용자 요청으로 iOS 회귀 검증을 완료한 APK 정책 v2 계약을 기존 비공개 main 자동 배포로 Stage와 운영에 적용한다.

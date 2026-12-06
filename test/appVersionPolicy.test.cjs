@@ -12,6 +12,20 @@ const { requestContextMiddleware } = require("../dist/middlewares/requestContext
 
 const original_policies = policy_config.app_version_policies;
 const original_apk_policy = policy_config.android_apk_version_policy;
+// 2026-12-06 공개 파일 전체 GET/서명 검사로 확정한 운영 정책.
+const released_apk_settings = Object.freeze({
+  minimum_compatibility_version: 2,
+  latest_compatibility_version: 2,
+  latest_version: "1.2.0",
+  latest_build_number: 7,
+  update_method: "APK",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-7-android.apk",
+  apk_size_bytes: 65577782,
+  apk_sha256: "0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34",
+  apk_package_name: "com.hspark.shiftmate",
+  apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
+  message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
+});
 const none_settings = Object.freeze({
   minimum_compatibility_version: 0,
   latest_compatibility_version: null,
@@ -335,14 +349,14 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 2→0 복원을 응답�
   }
 });
 
-test("Android 직접 배포 초기 NONE은 불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 공개 빌드7·최소2·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
   const policy = getAndroidApkVersionPolicy();
-  assert.deepEqual(policy, apkResponse(none_settings));
+  assert.deepEqual(policy, apkResponse(released_apk_settings));
   policy.minimum_compatibility_version = 999;
-  assert.deepEqual(getAndroidApkVersionPolicy(), apkResponse(none_settings));
+  assert.deepEqual(getAndroidApkVersionPolicy(), apkResponse(released_apk_settings));
   for (const platform of ["IOS", "ANDROID"]) {
     assert.deepEqual(getAppVersionPolicy(platform), legacy_expected[platform]);
   }
@@ -441,7 +455,7 @@ test("v2 APK URL은 정본 versionName/versionCode로 만든 정확한 공식 HT
   }
 });
 
-test("실제 앱 HTTP에서 v1 최소2 유지, v2 NONE→APK→완화→NONE 전환과 DB 비접근을 확인한다", async () => {
+test("실제 앱 HTTP에서 세 채널 최소2, v2 NONE→APK→완화→NONE 전환과 DB 비접근을 확인한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;
@@ -450,7 +464,7 @@ test("실제 앱 HTTP에서 v1 최소2 유지, v2 NONE→APK→완화→NONE 전
   try {
     for (const key of legacy_keys) process.env[key] = "invalid-env-override";
     await withServer(async base_url => {
-      for (const settings of [none_settings, apk_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
+      for (const settings of [released_apk_settings, none_settings, apk_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
         policy_config.android_apk_version_policy = Object.freeze(settings);
         assert.doesNotThrow(validateAppVersionPolicyConfiguration);
         const cases = [

@@ -2,7 +2,7 @@
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**상태: 2026-12-06 Stage/운영 v2 계약 배포 완료, APK 광고 비활성(NONE/0).** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+**상태: 2026-12-06 Stage/운영 v2 계약 최초 배포 완료. 사용자 요청으로 APK 채널 소스 정본을 공개 빌드7·최소2로 활성화 준비(재배포 대기).** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
 
 ### 공개 API 계약
 
@@ -16,7 +16,26 @@
 
 `platform`은 필수 단일 문자열 IOS/ANDROID, `update_channel`은 생략 또는 ANDROID의 정확한 단일 문자열 APK만 허용한다. 빈 값/대소문자 불일치/중복/배열/객체는 400. 기존 v1 응답에는 v2 필드를 추가하지 않는다. 200/400/503에 `Cache-Control: no-store`, `X-Request-ID`가 있다. 오류에는 기존 `success:false`, `error:{code,message}`, `request_id`를 반환한다. 400의 기존 `errors`에는 입력 원문이 없다. 503 안내는 `업데이트 정보를 확인하지 못했습니다.`이며 로그에는 안전한 설정 필드명(`ANDROID.APK.<field>`)·오류 코드·request ID를 남긴다. 인증/JWT 갱신·개인 정보·DB 접근은 없다.
 
-초기 소스의 신규 채널 실제 응답:
+### 공개 빌드7 활성 정책 (2026-12-06 사용자 승인)
+
+세 채널의 최소 API 호환 번호를 모두 2로 유지/설정한다. APK 직접 배포 채널의 소스 정본은 다음과 같다(재배포 후 적용). 호환0/1인 v2 게이트 앱은 강제 업데이트 화면으로 이동하고 호환2 이상은 허용한다. 호환2인 앱은 더 높은 빌드가 있을 때 설정에서 선택 업데이트를 확인한다. 기존 Store 및 iOS의 v1 응답은 변경하지 않는다.
+
+| 정책 항목 | 값 |
+|---|---|
+| `update_method` | APK |
+| `minimum_compatibility_version` / `latest_compatibility_version` | 2 / 2 |
+| `latest_version` / `latest_build_number` | 1.2.0 / 7 |
+| `update_url` | `https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-7-android.apk` |
+| `apk_size_bytes` | 65577782 |
+| `apk_sha256` | `0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34` |
+| `apk_package_name` | com.hspark.shiftmate |
+| `apk_signing_certificate_sha256` | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
+
+공개 파일 전체 HTTPS GET·원본 비교, 크기·SHA-256·manifest·단일 인증서 검증을 재수행했다. 현재 공개 빌드7은 기존 QA 서명과 동일한 실제 Release 산출물이다. 사용자 승인 정책 적용은 기존 키를 유지하는 범위이며 정식 배포 키 전환은 별도 인수 사항이다. 호환 번호 비교는 build-number 비교와 독립이며 앱의 차단 게이트를 서버 인증/인가로 대체하지 않는다.
+
+### 초기 비활성 및 긴급 복원 응답
+
+최초 배포 당시 신규 채널의 실제 응답(롤백 시 정상 복원 목표):
 
 ```json
 {
@@ -87,7 +106,7 @@ Router (no-store, platform/update_channel 단일값 검증)
 - 외부에서 HEAD 200·MIME `application/vnd.android.package-archive`·크기·파일명·헤더를 확인하고 **전체 GET** 다운로드로 SHA-256/길이/서명/패키지/빌드를 원본과 대조한다. HEAD만으로 해시 검증 완료가 아니다. 제한 외 파일/디렉터리 목록 거부 및 기존 지원/개인정보 페이지·Stage/운영 API health도 확인한다.
 - 파일 공개 인수 후 소스의 `android_apk_version_policy` 객체 한 건 전체를 바꿔 검토·테스트·빌드·배포한다. 기존 최소값을 유지하거나 최초 검증된 2 이하부터 활성화한다. 프록시 query 전달 및 200/400/503 no-store, 실제 정책 및 앱 사용자 승인 설치/데이터 유지·iOS/Play 회귀를 검증한다. 기존 파일 보존/정책 변경·롤백 결과를 기록한다. legacy 지원 종료·최소값 인상은 별도 승인이다.
 
-2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 이 최초 확인 이후 QA 빌드7의 실제 파일 전체 GET/해시/서명 대조 및 로컬 정책 테스트를 수행했다. Stage/운영에는 v2 계약만 NONE/0으로 배포했고 운영 APK 광고·정식 서명 인수 및 실제 사용자 설치는 별도다.
+2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 이 최초 확인 이후 QA 빌드7의 실제 파일 전체 GET/해시/서명 대조 및 로컬 정책 테스트를 수행했다. 최초 Stage/운영에는 v2 계약을 NONE/0으로 배포했고 이후 사용자 승인으로 공개 빌드7/최소2 활성화를 진행한다. 정식 서명 인수와 실제 사용자 설치는 별도다.
 
 ### 로컬 강제 업데이트 화면 QA (2026-12-06)
 

@@ -3,7 +3,7 @@
 ## Android 직접 배포 APK 업데이트 계약 (2026-12-06)
 
 - **Behavior change**: 로그인 없이 `GET /api/v1/app/version-policy?platform=ANDROID&update_channel=APK`를 요청할 때만 schema 2 APK/NONE 정책을 반환한다. `update_channel` 생략 시 기존 iOS/Android schema 1 DTO·Store URL·최소2를 유지한다. 잘못된 채널·플랫폼·조합·중복/배열/객체는 400이다.
-- 정책 정본은 [appVersionPolicy.ts](../src/config/appVersionPolicy.ts)다. 기존 `app_version_policies`와 독립된 불변 `android_apk_version_policy`를 추가했다. 2026-12-06 Stage·운영 v2 계약 배포를 완료했다. 양 환경 및 develop 소스는 **NONE/최소0, 모든 APK 메타데이터 null**이며 실제 APK 광고 활성화는 미수행이다. 환경변수 override와 DB/ORM/migration/seed 변경은 없다.
+- 정책 정본은 [appVersionPolicy.ts](../src/config/appVersionPolicy.ts)다. 기존 `app_version_policies`와 독립된 불변 `android_apk_version_policy`를 추가했다. 2026-12-06 Stage·운영에 v2 계약을 NONE/0으로 최초 배포했고, 사용자 요청으로 소스 정본을 **APK/최소2/최신호환2/실제 공개 빌드7**로 변경한다(재배포 대기). 기존 v1 최소2 유지. 호환0/1 앱은 차단, 2 이상 허용. 공개 파일 전체 GET·해시·크기·서명 확인 완료, 기존 QA 서명 유지. 환경변수 override와 DB/ORM/migration/seed 변경은 없다.
 - Router(no-store 및 단일 query 검증) → validateRequestMiddleware → Controller(채널 분기) → Service(설정/DTO 검증) → 기존 success/error 응답. 시작 시 양 플랫폼 v1과 v2를 DB 연결 전에 검증하며 런타임 설정 오류는 503 `APP_VERSION_POLICY_UNAVAILABLE` 및 값 원문 없는 설정 필드명 로그로 처리한다. 200/400/503 모두 no-store와 request ID를 제공한다.
 - APK 방식은 실제 versionName/versionCode/API 호환 번호/패키지/파일 바이트/전체 SHA-256/단일 signer 인증서 SHA-256을 필수 제공한다. URL은 정확한 `https://www.shiftmate.co.kr/download/ShiftMate-X.Y.Z-N-android.apk`만 허용하고 정책의 버전 및 빌드와 일치해야 한다. 동일 파일명 덮어쓰기와 redirect는 배포 절차에서 금지한다. 다운로드/서명 검증·사용자 승인 설치는 FE와 Android OS가 수행한다.
 - 공식 APK를 먼저 공개하고 외부 **전체 GET**으로 확인한 뒤 정책 전체를 원자적으로 수정·배포한다. 서비스는 실제 파일/인증서를 조회하거나 디렉터리를 자동 스캔하지 않는다. 긴급 롤백은 v2 endpoint 유지 및 정상 NONE/0(또는 이전 허용 최소값)을 먼저 배포한다. 최소값 인상은 별도 호환 규격·출시 인수 후 승인한다. 정책은 서버 인증/인가를 대체하지 않는다.

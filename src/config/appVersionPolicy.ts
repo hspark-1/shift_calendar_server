@@ -56,15 +56,15 @@ export const app_version_policies: Readonly<Record<AppPlatform, AppVersionPolicy
 
 // 직접 배포 채널 전용. 공개 APK 전체 검증·출시 승인 후에만 메타데이터를 한 번에 교체한다.
 export const android_apk_version_policy: AndroidApkVersionPolicySettings = Object.freeze({
-  minimum_compatibility_version: 0,
-  latest_compatibility_version: null,
-  latest_version: null,
-  latest_build_number: null,
-  update_method: "NONE",
-  update_url: null,
-  apk_size_bytes: null,
-  apk_sha256: null,
-  apk_package_name: null,
-  apk_signing_certificate_sha256: null,
-  message: "현재 제공되는 업데이트가 없습니다.",
+  minimum_compatibility_version: 2,
+  latest_compatibility_version: 2,
+  latest_version: "1.2.0",
+  latest_build_number: 7,
+  update_method: "APK",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-7-android.apk",
+  apk_size_bytes: 65577782,
+  apk_sha256: "0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34",
+  apk_package_name: "com.hspark.shiftmate",
+  apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
+  message: update_message,
 });
