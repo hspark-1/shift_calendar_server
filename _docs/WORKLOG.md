@@ -4,6 +4,13 @@
 
 ## 2026-12-06
 
+### [DONE] 계정 전체 푸시 수신 설정 Stage·운영 배포
+
+- 목적 — 로컬 구현의 실제 DB/API/worker 배포를 완료하고 Flutter 설정 조회 오류를 해결한다.
+- 변경·영향 — Stage 로컬 API 디버거에서 인증 성공 뒤 PostgreSQL `42P01` 및 HTTP 503을 확인했다. 증분 migration 누락이 원인이었다. 공개 develop `c9329f7`을 push하고 비공개 main에 실제 merge했다. 두 환경 DB 백업의 archive 목록 및 전체 읽기 검증 후 기적용 Stage migration을 멱등 재확인하고 운영 DB를 확장했다. Stage 기존 OFF 설정 1건과 운영 기존 push job 37건(revision 0)을 보존했다. 전환 동안 구 push worker를 중지했고 기존 producer의 enqueue는 유지했다. 신규 DB 원본/revision gate를 적용한 API와 worker 전체를 같은 배포 이미지로 교체하고 원래 플래그를 확인했다.
+- 검증 — main 전체 테스트 232 pass/0 fail/19 skip. 자동 CI validate/build/deploy 성공(푸시 PostgreSQL 통합 포함). Stage 실제 API 임시 전용 계정으로 GET 기본 ON/null, PUT OFF, 동일 OFF 멱등, GET OFF, PUT ON, revision 1 유지, 기존 device 등록 HTTP 200 및 계정 선호 독립, strict boolean 400·인증 누락 401·no-store 확인 후 임시 계정과 선호/기기 제거 완료. 양 환경 공개 health/readiness 200 및 cache ready, OpenAPI 신규 GET/PUT 200, 인증 없는 설정 GET 401. Stage API+3 worker, 운영 API 3개+3 worker 동일 불변 이미지/모두 healthy. Stage OFF 1건·운영 기존 37 job rev0 보존 재확인.
+- 롤백/다음 — 선호/revision은 보존하고, 구 worker로 복원할 때 전송을 중지한다. 실제 Android/iOS FCM/APNs 수신 및 Flutter 출시 인수는 별도이며 운영 배포는 완료했다. 기존 문의 게시판 미커밋 변경을 보존했다. 비공개 이미지/백업/CI 식별자는 배포 저장소의 기록을 따른다.
+
 ### [DONE] 계정 전체 푸시 수신 설정 서버 구현 및 로컬 검증
 
 - 목적 — 전체 푸시 OFF 계정의 FCM 발송을 차단하고 인앱 알림·미읽음과 기기 자체 OS 권한을 유지한다.

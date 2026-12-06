@@ -203,7 +203,7 @@ Firebase/APNs 자격 증명과 실제 Stage/Production 기기는 저장소 외�
 ### 기존 환경 배포 순서와 rollback
 
 1. 복원 가능한 백업 및 대상 DB/기존 push schema를 확인하고 `migrations/add_user_push_preferences.sql` 전체를 적용합니다. 전용 SQL은 재적용 시 스키마와 제약을 확인하며 과거 사용자/알림을 backfill하지 않습니다. 초기화용 `final_schema.sql`은 운영에서 실행하지 않습니다. 기존 지원 게시판 migration 순서는 해당 가이드를 따릅니다.
-2. 혼합 버전 worker가 OFF를 무시하지 않도록 전환 중 enqueue와 worker를 중지합니다. Stage부터 producer 전체와 worker를 새 이미지로 전환하고 readiness와 실제 GET/PUT 및 기존 device API를 검증합니다.
+2. 혼합 버전 worker가 OFF를 무시하지 않도록 구 worker를 중지합니다. 기존 producer의 enqueue가 유지되면 이전 revision job은 새 worker에서 원본 선호 및 revision으로 검증됩니다. Stage부터 producer 전체와 worker를 새 이미지로 전환하고 readiness와 실제 GET/PUT 및 기존 device API를 검증합니다.
 3. Stage에서 Android/iOS 실기기 및 mock/운영 발송 지표로 OFF 동안 provider 제출 0, ON 후 이전 revision 작업 미발송, 새 ON 알림 수신을 확인합니다. 운영도 동일 순서로 적용한 뒤 앱 UI를 활성화합니다. 새 env나 강제 업데이트는 필요하지 않습니다.
 4. 장애 시 앱 UI를 먼저 비노출하고 선호/revision gate를 유지합니다. 구 이미지 전환이 불가피하면 enqueue와 worker를 중지한 채 복구합니다. 확장 DDL 및 저장된 선호를 삭제하지 않습니다. 신버전 복구 후 기존 revision 불일치 job의 미발송을 확인하고 다시 활성화합니다.
 
@@ -217,4 +217,4 @@ Firebase/APNs 자격 증명과 실제 Stage/Production 기기는 저장소 외�
 - `src/openapi/pushPreferenceOpenApi.json`은 OpenAPI 합성에 사용되는 계약 fragment입니다. API docs를 활성화한 환경에서 `/api-docs/openapi.json`을 확인합니다.
 - `test/pushNotification.test.cjs`, `test/pushIntegration.test.cjs`, `test/fixtures/pushIntegrationBaseSchema.sql`은 schema·OpenAPI 및 실제 PostgreSQL/HTTP/worker 동시성 검증을 위한 테스트입니다. `npm run build`, `node --test test/pushNotification.test.cjs`, `npm run test:push-integration`을 사용합니다. 마지막 명령은 고정 guard를 충족하는 전용 폐기 가능한 PostgreSQL 16에서만 실행합니다.
 
-실제 Stage/운영 migration·배포·실기기 수신 확인은 운영 인수 단계에서 기록합니다.
+2026-12-06 Stage/운영 migration과 API·worker 배포, Stage 실제 HTTP 인수를 완료했습니다. [작업 기록](WORKLOG.md#done-계정-전체-푸시-수신-설정-stage운영-배포)을 참조합니다. 실제 기기 FCM/APNs 수신 인수는 별도입니다.
