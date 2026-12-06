@@ -4,6 +4,14 @@
 
 ## 2026-12-06
 
+### [DONE] Android APK 업데이트 변경의 iOS 회귀 확인
+
+- 목적 — Android 직접 배포 정책·공통 Flutter 업데이트 코드 변경이 기존 iOS 앱을 차단하거나 스토어/버전/설정 흐름에 영향을 주는지 확인한다.
+- 근거 — 서버 v1 IOS 설정·필드·Store URL 최소2 유지, v2 Android 채널만 분기. FE `isDirectApkChannel`은 Android+direct flavor 조건이고 iOS는 기존 query/캐시 키/스토어 UI 및 설정 버전 행을 사용한다. iOS 네이티브·pubspec/pubspec.lock·공용 호환 상수 변경 없음, iOS 실행 구성은 이름만 변경. 단 별도 QA 서버는 정책 전용이므로 iOS Debug 로컬 전체 API 테스트에는 사용하지 않는다.
+- 검증 — 로컬·Stage·운영 공개 iOS GET 모두 200/no-store/schema1/최소2/App Store ID 6831957246, 로컬 IOS+APK 400. 서버 strict build 및 정책 19/19, 현재 인접 Flutter 업데이트/설정/상수 회귀 37/37 통과(App Store 요청·캐시/차단/복귀 검증 포함). 기본 `flutter build ios --simulator --debug --no-codesign` 호출은 Flutter 엔진 다중 아키텍처 unpack 오류로 실패(출력상 framework에 두 arch 존재). 실제 booted iOS 시뮬레이터 ARM64 지정 `xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator -destination <booted simulator> ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build` 성공. 결과 bundle 1.2.0(2)/com.hspark.shiftmate 확인. iOS 앱 소스·네이티브·환경·서버 정책을 수정하지 않았다.
+- 영향/롤백 — 현재 검증 범위에서 iOS 기능 회귀 없음. 빌드7 로컬 APK QA 서버는 그대로 유지하며 정상 서버와 포트 충돌하지 않도록 한다. 검증용 빌드만 생성, iOS 설치·실기기 App Store 이동 및 배포 미수행.
+
+
 ### [DONE] 공개 빌드7 로컬 APK 업데이트 정책 활성화
 
 - 목적 — 빌드7 공개 후에도 실기기 빌드6에서 새 버전 없음이 표시되는 문제를 해결한다. 원인은 실제 로컬 응답이 여전히 빌드3을 반환하기 때문이다.
