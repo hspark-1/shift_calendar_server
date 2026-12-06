@@ -2,7 +2,7 @@
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**상태: 서버 develop 구현 및 로컬 검증. Stage/운영 미배포, APK 광고 비활성(NONE/0).** 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+**상태: 2026-12-06 Stage/운영 v2 계약 배포 완료, APK 광고 비활성(NONE/0).** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
 
 ### 공개 API 계약
 
@@ -87,7 +87,7 @@ Router (no-store, platform/update_channel 단일값 검증)
 - 외부에서 HEAD 200·MIME `application/vnd.android.package-archive`·크기·파일명·헤더를 확인하고 **전체 GET** 다운로드로 SHA-256/길이/서명/패키지/빌드를 원본과 대조한다. HEAD만으로 해시 검증 완료가 아니다. 제한 외 파일/디렉터리 목록 거부 및 기존 지원/개인정보 페이지·Stage/운영 API health도 확인한다.
 - 파일 공개 인수 후 소스의 `android_apk_version_policy` 객체 한 건 전체를 바꿔 검토·테스트·빌드·배포한다. 기존 최소값을 유지하거나 최초 검증된 2 이하부터 활성화한다. 프록시 query 전달 및 200/400/503 no-store, 실제 정책 및 앱 사용자 승인 설치/데이터 유지·iOS/Play 회귀를 검증한다. 기존 파일 보존/정책 변경·롤백 결과를 기록한다. legacy 지원 종료·최소값 인상은 별도 승인이다.
 
-2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 새 APK 아티팩트, Stage/운영 v2 배포, 실기기 설치 및 새 파일 전체 외부 GET 인수는 미수행이다.
+2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 이 최초 확인 이후 QA 빌드7의 실제 파일 전체 GET/해시/서명 대조 및 로컬 정책 테스트를 수행했다. Stage/운영에는 v2 계약만 NONE/0으로 배포했고 운영 APK 광고·정식 서명 인수 및 실제 사용자 설치는 별도다.
 
 ### 로컬 강제 업데이트 화면 QA (2026-12-06)
 

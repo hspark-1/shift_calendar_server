@@ -4,6 +4,15 @@
 
 ## 2026-12-06
 
+### [DONE] Android APK 채널 Stage·운영 배포
+
+- 목적 — 사용자 요청으로 iOS 회귀 검증을 완료한 APK 정책 v2 계약을 기존 비공개 main 자동 배포로 Stage와 운영에 적용한다.
+- 변경·영향 — 최신 비공개 main에 기능 `08ace92`의 실행 코드·테스트와 정책 문서 10개 파일을 선별 반영했다. 기존 v1 최소2, 신규 APK 소스 정본 NONE/0 유지. 빌드7 로컬 QA 구성·별도 그룹 초대 변경·DB/env/배포 workflow는 배포 대상에서 제외했다.
+- 테스트 및 배포 — 비공개 배포 후보 strict build, 전체 회귀 229 pass/0 fail/19 skip. 자동 CI validate/build/deploy 모두 success. 2026-12-06 19:20:05 KST Stage→운영 배포·검증 단계 성공. 상세 실행 식별자와 비공개 배포 커밋은 배포 저장소 기록을 따른다.
+- 외부 인수 — Stage·운영 모두 iOS/Android v1 HTTP200/schema1/최소2/기존 Store URL 정확히 일치, 명시 APK 채널 HTTP200/schema2/NONE/최소0/all metadata null, IOS+APK 400 VALIDATION_ERROR, no-store 및 request ID 검증. liveness/readiness 200 및 cache=ready. Stage OpenAPI에서 공개 query 및 APK/NONE 스키마 확인.
+- 롤백 — v2 사용자가 있을 때는 먼저 정상 NONE/0 또는 이전 허용값을 제공해 차단 캐시를 해제한다. 필요 시 기존 자동 이미지 롤백 절차를 사용한다. 기존 iOS/Store 정책은 유지한다.
+- 다음 — 운영 APK 광고는 비활성이다. QA 빌드7은 운영 최신 정책에 등록하지 않았다. 실제 사용자 배포는 검증된 상위 APK·서명 인수 및 별도 활성화 승인 후 진행한다. 원격 공개 develop push는 이번 작업에 포함하지 않는다.
+
 ### [DONE] Android APK 업데이트 변경의 iOS 회귀 확인
 
 - 목적 — Android 직접 배포 정책·공통 Flutter 업데이트 코드 변경이 기존 iOS 앱을 차단하거나 스토어/버전/설정 흐름에 영향을 주는지 확인한다.
