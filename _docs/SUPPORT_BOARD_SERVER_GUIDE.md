@@ -9,7 +9,7 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
   → Controller → Service → Sequelize (바인딩된 SQL) → PostgreSQL
 ```
 
-- `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 `https://www.shiftmate.co.kr/support-board-terms`와 기존 버전 `builtin-v1`을 제공한다(2026-12-07 공개 정적 페이지 검증, 서버 배포 준비). `GET /api/v1/support-board/terms`의 내장 HTML은 기존 링크 호환·롤백을 위해 로그인 없이 계속 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
+- `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 `https://www.shiftmate.co.kr/support-board-terms`와 기존 버전 `builtin-v1`을 제공한다(2026-12-07 공개 정적 페이지 검증 및 Stage·운영 배포 완료). `GET /api/v1/support-board/terms`의 내장 HTML은 기존 링크 호환·롤백을 위해 로그인 없이 계속 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
 - 게시글 분류는 `BUG_REPORT`, `USAGE_QUESTION`, `FEATURE_REQUEST`, `OTHER`다. `OTHER`는 문의 작성, 공개·내 문의 목록 필터와 목록·상세 응답에서 사용한다.
 - 조회 기본 페이지는 20건, 최대 50건이다. 커서는 정렬의 PostgreSQL 마이크로초와 UUID를 담고 조회 범위·분류를 확인한다.
 - `POST /posts`와 `POST /posts/:post_id/replies`는 UUID 형식 `Idempotency-Key`가 필요하다. 최초 응답과 요청 해시는 24시간 영수증에서 복구한다. 새 요청은 계정을 잠근 뒤 약관·쓰기 제한과 요청의 상태를 확인하고 카운터, 데이터, 영수증을 같이 커밋한다. 작성 요청은 계정당 UTC 정시부터 한 시간 단위로 새 문의 10건, 추가 설명 100건을 각각 계산한다. 실패하여 롤백되거나 영수증을 재사용하면 횟수가 늘지 않는다. 한도를 넘으면 429와 다음 구간까지의 `Retry-After`를 반환한다.

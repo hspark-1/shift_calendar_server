@@ -4,12 +4,13 @@
 
 ## 2026-12-07
 
-### [IN_PROGRESS] 문의 게시판 이용 규칙 www URL 전환 Stage·운영 배포
+### [DONE] 문의 게시판 이용 규칙 www URL 전환 Stage·운영 배포
 
 - 목적 — 기존 iOS 1.2.0(2) 앱과 호환되는 이용 규칙 링크 전환을 완료한다. 푸시 설정은 이전 배포에서 이미 양 환경 적용 완료.
-- 변경·영향 — 기존 로컬 수정의 기본 www URL, 내장 HTML·동의 버전 및 명시적 override 보존 계약을 커밋하고 배포한다. 변경될 DB/env는 없다.
-- 검증 — 공개 정적 페이지 GET200 및 정본 byte-for-byte/SHA-256 일치, 기존 양 환경 API 이용 규칙 본문 일치, 개인정보·고객지원 GET200. 이전 앱 소스에서 HTTPS URI 검증 및 서버 응답 URL을 직접 브라우저로 여는 흐름 확인. 실제 양 환경 모드 OPEN·명시적 override 없음, TypeScript build·설정 테스트 3/3·일회성 격리 PostgreSQL 16 게시판 통합 테스트 9/9 성공. 새 URL, 기존 내장 HTML 경로, 동의 버전·accepted 유지 및 문의 작성 회귀를 확인했다. main 병합 후 배포 검증 진행 중.
-- 롤백/다음 — 필요 시 기존 API 이용 규칙 URL을 동일 버전 override하거나 기존 서버 이미지로 복구. 양 환경 API 및 worker health·capabilities 계약 확인 후 기록.
+- 변경·영향 — 공개 develop `c4bbb98` 커밋·푸시 후 비공개 main에 실제 merge하고 2026-12-07 00:45:24 KST Stage·운영 배포 완료. 기존 `builtin-v1` 및 내용·동의 기록·내장 HTML API·명시적 URL override를 유지하고 기본 URL만 `https://www.shiftmate.co.kr/support-board-terms`로 전환했다. DB migration/env·API 호환 번호 변경 없음.
+- 검증 — 공개 정적 페이지 GET200 및 FE 정본 byte-for-byte/SHA-256 일치(`f009c8a153d56c8b5017baf9877bc2f69e1aaf459c0c359aeab312dfddfdfcb6`), 기존 양 환경 API 이용 규칙 본문 일치, 개인정보/고객지원 GET200. 실제 1.2.0(2) IPA 해시·버전, 릴리스 소스의 동적 HTTPS URI 처리 및 양 환경 실제 업데이트 정책 v1/최소2 확인. strict TypeScript build, 설정 3/3, 격리 PostgreSQL 16 게시판 통합 9/9, main 전체 235 pass/0 fail/19 skip, 자동 CI validate/build/deploy 성공.
+- 배포 인수 — Stage 전용 임시 계정에서 구 API URL로 동의한 후 신 API의 capabilities에서 동일 버전 accepted=true와 새 URL을 확인했다. 기존 내장 HTML GET200, 푸시 설정 GET 기본 ON/null 확인 및 임시 계정 정리. Stage·운영 API 전체 런타임 설정 OPEN/새 URL·동일 신 이미지, API/worker healthy, 공개 readiness/cache ready·OpenAPI/기존 HTML GET200(동일 해시)·iOS v1 최소2·푸시 경로 보존.
+- 롤백/다음 — 필요 시 기존 API 이용 규칙 URL을 동일 버전 override하거나 이전 서버 이미지로 복구한다. 비공개 CI·main merge·image 식별자는 배포 저장소 작업 기록을 따른다. 실제 1.2.0(2) 실기기 전체 기능·브라우저 상호작용 인수는 별도.
 
 ## 2026-12-06
 
