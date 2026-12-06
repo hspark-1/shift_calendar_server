@@ -80,6 +80,13 @@ function groupError(code: GroupErrorCode): Error {
   return new Error(code);
 }
 
+// 기존 409 오류 코드 계약을 유지하면서 취소된 초대임을 controller에 전달한다.
+export class GroupInvitationCanceledError extends Error {
+  constructor(readonly group_id: string) {
+    super(GroupErrorCodes.GROUP_INVITATION_ALREADY_PROCESSED);
+  }
+}
+
 export function normalizeGroupName(value: unknown): string {
   if (typeof value !== "string") {
     throw groupError(GroupErrorCodes.INVALID_GROUP_NAME);
@@ -1033,6 +1040,9 @@ export async function respondToInvitation(
     ) {
       await expireInvitation(invitation, now, transaction);
       return { expired: true as const };
+    }
+    if (invitation.status === "CANCELED") {
+      throw new GroupInvitationCanceledError(group.group_id);
     }
     if (invitation.status !== "PENDING") {
       throw groupError(GroupErrorCodes.GROUP_INVITATION_ALREADY_PROCESSED);

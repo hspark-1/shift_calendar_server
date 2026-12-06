@@ -649,6 +649,8 @@ PUT /group-invitations/{invitation_id}/respond
 
 수락 직후에는 받은 초대 카드를 응답 데이터로 교체하고 그룹 목록 page 1을 새로 조회합니다. 거절 직후에는 카드만 terminal 상태로 교체합니다.
 
+**취소된 초대에 대한 지연 응답 (2026-12-04):** 이미 열어둔 알림에서 수락/거절했으나 초대자가 먼저 취소한 경우에도 요청을 처리합니다. HTTP 409와 기존 코드 `GROUP_INVITATION_ALREADY_PROCESSED`, 안내 문구 `취소된 그룹 초대입니다.`가 반환됩니다. 이를 정상적인 상태 충돌로 취급하여 안내하고 `GET /group-invitations/received?status=PENDING` 및 `GET /notifications`를 갱신합니다. 수락/거절 버튼을 숨기고 그룹 상세로 이동하거나 수락 성공을 표시하지 않습니다. 최신 원본 알림은 `GROUP_INVITATION_CANCELED`, `payload.invitation_status=CANCELED`, `actions=[]`입니다. 기존 코드 처리 및 DTO 호환을 위해 새로운 오류 코드는 추가하지 않습니다.
+
 ## 7. P1 API 요약 계약
 
 P1은 Stage 배포 확인 후 UI를 노출합니다.
@@ -778,7 +780,7 @@ PUT /groups/{group_id}/owner
 | 404 | `GROUP_INVITATION_NOT_FOUND` | 초대 카드 제거 또는 목록 새로고침 |
 | 409 | `GROUP_MEMBER_ALREADY_EXISTS` | 이미 가입됨 안내 후 그룹 목록 새로고침 |
 | 409 | `GROUP_INVITATION_ALREADY_PENDING` | 중복 초대 안내 후 초대 목록 새로고침 |
-| 409 | `GROUP_INVITATION_ALREADY_PROCESSED` | 중복 탭 방지, 초대 목록 새로고침 |
+| 409 | `GROUP_INVITATION_ALREADY_PROCESSED` | 이미 처리/취소 안내, 받은 초대·알림 목록 새로고침, 버튼 제거 (정상 상태 충돌) |
 | 409 | `GROUP_INVITATION_EXPIRED` | 만료 상태로 교체하고 버튼 제거 |
 | 409 | `GROUP_INVITEE_NOT_FRIEND` | 친구 관계 확인 안내 |
 | 409 | `GROUP_MEMBER_LIMIT_REACHED` | 정원 초과 안내, 수락/초대 버튼 비활성화 |

@@ -369,6 +369,7 @@
       "put": {
         "tags": ["Group Invitations"],
         "summary": "그룹 초대 수락/거절",
+        "description": "취소된 초대에 뒤늦게 수락/거절하면 가입이나 결과 알림을 생성하지 않고 409 GROUP_INVITATION_ALREADY_PROCESSED(취소된 그룹 초대입니다.)를 반환합니다. 기존 받은 초대 및 알림 목록을 새로고침하세요.",
         "parameters": [
           {
             "$ref": "#/components/parameters/InvitationId"
@@ -405,7 +406,24 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "이미 처리되거나 만료된 초대 등 현재 상태와의 충돌. 취소된 초대도 기존 오류 코드를 유지합니다.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+                "examples": {
+                  "canceled": {
+                    "summary": "이미 취소된 초대",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "GROUP_INVITATION_ALREADY_PROCESSED",
+                        "message": "취소된 그룹 초대입니다."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

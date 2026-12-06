@@ -407,6 +407,59 @@ if (process.env.RUN_GROUP_INTEGRATION !== "true") {
     );
   });
 
+  test("알림 창을 연 뒤 초대가 취소되면 지연 수락/거절로 가입되지 않는다", async () => {
+    const created = await groupService.createGroup(owner.user_id, {
+      name: "Canceled invitation",
+      invitee_user_ids: [viewer.user_id],
+    });
+    const canceled_group_id = created.group.group_id;
+    const invitation_id = created.invitations[0].invitation_id;
+    const route = `/api/v1/group-invitations/${invitation_id}`;
+    async function notificationForInvitation() {
+      const response = await apiFetch(viewer, "/api/v1/notifications?page=1&limit=100");
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      return body.data.notifications.find((item) => item.payload.invitation_id === invitation_id);
+    }
+    const stale_notification = await notificationForInvitation();
+    assert.equal(stale_notification.notification_type, "GROUP_INVITATION");
+    assert.equal(stale_notification.payload.invitation_status, "PENDING");
+    assert.deepEqual(stale_notification.actions.map((action) => action.type).sort(), ["accept", "reject"]);
+
+    const cancel_response = await apiFetch(owner, `${route}/cancel`, { method: "PUT" });
+    assert.equal(cancel_response.status, 200);
+    const cancel_body = await cancel_response.json();
+    assert.equal(cancel_body.data.status, "CANCELED");
+    assert.equal(cancel_body.data.notification.notification_id, stale_notification.notification_id);
+
+    for (const action of ["accept", "reject"]) {
+      const response = await apiFetch(viewer, `${route}/respond`, {
+        method: "PUT",
+        body: JSON.stringify({ action }),
+      });
+      assert.equal(response.status, 409);
+      assert.deepEqual(await response.json(), {
+        success: false,
+        error: { code: "GROUP_INVITATION_ALREADY_PROCESSED", message: "취소된 그룹 초대입니다." },
+      });
+    }
+
+    const invitation = await GroupInvitation.findByPk(invitation_id);
+    assert.equal(invitation.status, "CANCELED");
+    assert.equal(invitation.responded_at.toISOString(), cancel_body.data.responded_at);
+    assert.equal(await GroupMember.count({ where: { group_id: canceled_group_id } }), 1);
+    const updated_notification = await notificationForInvitation();
+    assert.equal(updated_notification.notification_id, stale_notification.notification_id);
+    assert.equal(updated_notification.notification_type, "GROUP_INVITATION_CANCELED");
+    assert.equal(updated_notification.payload.invitation_status, "CANCELED");
+    assert.deepEqual(updated_notification.actions, []);
+    assert.equal(updated_notification.is_read, true);
+    const received = await apiFetch(viewer, "/api/v1/group-invitations/received?status=PENDING");
+    assert.equal(received.status, 200);
+    assert.ok(!(await received.json()).data.invitations.some((item) => item.invitation_id === invitation_id));
+    assert.equal(await Notification.count({ where: { user_id: owner.user_id, payload: { invitation_id } } }), 0);
+  });
+
   test("멤버 제한과 만료 초대의 재초대를 처리한다", async () => {
     const limited = await groupService.createGroup(owner.user_id, {
       name: "Limited",

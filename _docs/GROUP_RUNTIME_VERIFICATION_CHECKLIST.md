@@ -136,6 +136,8 @@
 - [ ] 거절 시 membership 미생성, 초대 REJECTED
 - [ ] 만료 초대 응답은 `409 GROUP_INVITATION_EXPIRED`
 - [ ] 이미 처리된 초대 재응답은 `409 GROUP_INVITATION_ALREADY_PROCESSED`
+- [ ] 초대 수신자가 알림을 열어 둔 상태에서 초대자가 취소한 뒤 수락/거절하면 동일한 409 코드와 `취소된 그룹 초대입니다.` 안내를 반환하고, 가입·결과 알림을 만들지 않으며 기존 취소 상태와 응답 시각을 유지한다.
+- [ ] 위 409의 `group_api` 로그는 `level=info`, `result=denied`이며 `http_status=409`, `error_code`, `error_message`, `invitation_id`가 존재한다. 실제 500은 `error/error`를 유지한다. 받은 초대와 알림 재조회 시 PENDING 목록에서 제외되고 원본의 actions는 비어 있다.
 
 ## 6. P1 관리 API 실제 요청
 

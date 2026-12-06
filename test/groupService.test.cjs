@@ -3,6 +3,13 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const { once } = require("node:events");
+const { sequelize } = require("../dist/config/database.js");
+const { Group, GroupInvitation, GroupMember, Notification, User } = require("../dist/models/index.js");
+const group_routes = require("../dist/routes/groupRoutes.js").default;
+const { requestContextMiddleware } = require("../dist/middlewares/requestContext.js");
 
 const {
   getInclusiveDateRangeDays,
@@ -122,6 +129,10 @@ test("OpenAPI는 실제 그룹 path와 개인정보 없는 공통 schema를 제�
     spec.components.schemas.GroupDetail.required.includes("members_preview"),
     false,
   );
+  assert.deepEqual(spec.paths["/group-invitations/{invitation_id}/respond"].put.responses["409"].content["application/json"].examples.canceled.value, {
+    success: false,
+    error: { code: "GROUP_INVITATION_ALREADY_PROCESSED", message: "취소된 그룹 초대입니다." },
+  });
 });
 
 test("모든 그룹 도메인 오류의 HTTP status 매핑을 고정한다", () => {
@@ -155,6 +166,102 @@ test("모든 그룹 도메인 오류의 HTTP status 매핑을 고정한다", () 
     ),
     expected_statuses,
   );
+});
+
+test("취소된 초대 지연 응답은 실제 route에서 상태 충돌로 기록하고 500만 오류로 기록한다", async (t) => {
+  const actor_user_id = crypto.randomUUID();
+  const group_id = crypto.randomUUID();
+  const invitation_id = crypto.randomUUID();
+  const transaction = { LOCK: { UPDATE: "UPDATE" } };
+  const private_marker = "private-database-error-details";
+  let invitation_status = "CANCELED";
+  let fail_db = false;
+  const previous_secret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = "local-group-invitation-test";
+  t.after(() => {
+    if (previous_secret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previous_secret;
+  });
+  t.mock.method(User, "findByPk", async () => ({ user_id: actor_user_id, account_status: "ACTIVE" }));
+  t.mock.method(sequelize, "transaction", async (callback) => callback(transaction));
+  t.mock.method(Group, "findOne", async (options) => {
+    assert.equal(options.lock, transaction.LOCK.UPDATE);
+    if (fail_db) throw new Error(private_marker);
+    return { group_id };
+  });
+  t.mock.method(GroupInvitation, "findOne", async (options) => {
+    assert.deepEqual(options.where, { invitation_id, invitee_user_id: actor_user_id });
+    if (options.transaction) assert.equal(options.lock, transaction.LOCK.UPDATE);
+    if (invitation_status === null) return null;
+    return { invitation_id, group_id, status: invitation_status };
+  });
+  const member_create = t.mock.method(GroupMember, "create", async () => assert.fail("멤버 생성 금지"));
+  const notification_create = t.mock.method(Notification, "create", async () => assert.fail("결과 알림 생성 금지"));
+  const stdout = t.mock.method(console, "log", () => {});
+  const stderr = t.mock.method(console, "error", () => {});
+  const logs = (mock) => mock.mock.calls.map(({ arguments: args }) => JSON.parse(args[0]));
+
+  const app = express();
+  app.use(requestContextMiddleware, express.json());
+  app.use("/api/v1", group_routes);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const token = jwt.sign({ user_id: actor_user_id }, process.env.JWT_SECRET);
+  async function respond(action, request_id) {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/group-invitations/${invitation_id}/respond`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-request-id": request_id },
+      body: JSON.stringify({ action }),
+    });
+    assert.equal(response.headers.get("x-request-id"), request_id);
+    return { status: response.status, body: await response.json() };
+  }
+
+  for (const action of ["accept", "reject"]) {
+    const request_id = `canceled-${action}`;
+    const response = await respond(action, request_id);
+    assert.deepEqual(response, {
+      status: 409,
+      body: { success: false, error: { code: "GROUP_INVITATION_ALREADY_PROCESSED", message: "취소된 그룹 초대입니다." } },
+    });
+    const event = logs(stdout).find((entry) => entry.request_id === request_id);
+    assert.equal(event.level, "info");
+    assert.equal(event.result, "denied");
+    assert.equal(event.action, "invitation_respond");
+    assert.equal(event.group_id, group_id);
+    assert.equal(event.invitation_id, invitation_id);
+    assert.equal(event.http_status, 409);
+    assert.equal(event.error_code, response.body.error.code);
+    assert.equal(event.error_message, response.body.error.message);
+  }
+  invitation_status = "ACCEPTED";
+  const processed = await respond("accept", "already-processed");
+  assert.equal(processed.status, 409);
+  assert.equal(processed.body.error.message, "이미 처리된 그룹 초대입니다.");
+  assert.equal(logs(stdout).find((entry) => entry.request_id === "already-processed").level, "info");
+  invitation_status = null;
+  assert.equal((await respond("accept", "not-found")).status, 404);
+  assert.equal(logs(stdout).find((entry) => entry.request_id === "not-found").error_code, "GROUP_INVITATION_NOT_FOUND");
+  assert.equal(stderr.mock.callCount(), 0);
+  assert.equal(member_create.mock.callCount(), 0);
+  assert.equal(notification_create.mock.callCount(), 0);
+
+  invitation_status = "PENDING";
+  fail_db = true;
+  const failure = await respond("accept", "db-failure");
+  assert.equal(failure.status, 500);
+  assert.equal(failure.body.error.code, "INTERNAL_SERVER_ERROR");
+  const error_event = logs(stderr).find((entry) => entry.context === "group_api");
+  assert.equal(error_event.request_id, "db-failure");
+  assert.equal(error_event.result, "error");
+  assert.equal(error_event.level, "error");
+  assert.equal(error_event.http_status, 500);
+  assert.equal(error_event.invitation_id, invitation_id);
+  assert.equal(error_event.error_code, "INTERNAL_SERVER_ERROR");
+  assert.equal(error_event.error_message, failure.body.error.message);
+  assert.ok(logs(stderr).some((entry) => entry.context === "group_controller_failed"));
+  assert.doesNotMatch(JSON.stringify([failure, logs(stdout), logs(stderr)]), new RegExp(private_marker));
 });
 
 const migration_static_test =

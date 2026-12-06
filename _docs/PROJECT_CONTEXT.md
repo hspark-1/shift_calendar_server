@@ -1790,6 +1790,8 @@ P0/P1 그룹 요청
 - 모든 기존 그룹 쓰기는 group row를 먼저 `FOR UPDATE`로 잠근 뒤 멤버 제한·역할·초대 상태를 재확인합니다.
 - 비멤버와 삭제 그룹은 모두 `404 GROUP_NOT_FOUND`, 활성 멤버의 역할 부족만 `403 GROUP_PERMISSION_DENIED`입니다.
 - `groups.updated_at`은 그룹 정보·가입·제거·나가기·역할·소유권 변경 시 갱신하고 초대 생성·취소만으로는 변경하지 않습니다.
+- **Behavior change (2026-12-04)**: 취소된 초대의 수락/거절은 활성 그룹과 수신자 확인 후 기존 `409 GROUP_INVITATION_ALREADY_PROCESSED`를 유지하고 `취소된 그룹 초대입니다.`를 반환합니다. 회원 가입·결과 알림 생성은 수행하지 않습니다. 취소 transaction에서 이미 원본 알림의 상태·버튼을 갱신합니다. 앱은 받은 초대·알림 목록을 갱신하고 가입 화면으로 이동하지 않습니다.
+- `group_api` 구조화 로그에서 controller가 처리하는 등록된 도메인 4xx는 `level=info`, `result=denied`, 예상하지 못한 오류(500)는 `level=error`, `result=error`로 기록합니다. `http_status`, `error_code`, 고정 공개 `error_message`, 검증된 경로의 `invitation_id`를 추가하며 확인된 그룹 ID만 기록합니다. DB 원문/토큰/입력 본문을 기록하지 않습니다. [ADR-0062](DECISIONS.md#adr-0062-그룹-초대-상태-충돌은-서버-장애와-분리한다)
 
 #### 그룹 파일 역할·의존성·사용 예
 

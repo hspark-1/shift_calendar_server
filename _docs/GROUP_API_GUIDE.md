@@ -107,6 +107,8 @@ Local/Stage만 `API_DOCS_ENABLED=true`를 명시하고 Center는 기본 비활�
 - 읽기·재초대·응답·취소 시 만료된 PENDING을 EXPIRED로 정리합니다.
 - 원본 `GROUP_INVITATION` 알림은 수락/거절/취소 시 terminal 타입, 만료 시 기존 타입을 유지한 채 `payload.invitation_status`, `actions=[]`, 읽음 상태로 갱신합니다.
 - 수락/거절은 초대자에게 결과 알림을 추가합니다.
+- 취소된 초대의 수락/거절 요청은 수신자와 활성 그룹을 확인한 뒤 `409 GROUP_INVITATION_ALREADY_PROCESSED`와 `취소된 그룹 초대입니다.`를 반환합니다. 이미 취소된 초대의 상태·응답 시각을 보존하고 멤버십이나 결과 알림을 만들지 않습니다. 기존 알림 갱신과 group → invitation 잠금 순서도 유지합니다. 200은 실제 수락/거절 성공에만 사용합니다.
+- `group_api` 이벤트는 controller가 매핑한 예상 가능한 도메인 4xx를 `info/denied`로, 실제 500을 `error/error`로 기록합니다. `http_status`, `error_code`, `error_message`(고정 공개 문구), 검증된 `invitation_id`를 포함합니다. `group_id`는 확인된 경우만 기록하며, DB 원문·요청 본문은 기록하지 않습니다. 입력 검증의 HTTP 계약 및 access log는 기존과 같습니다. 롤백은 controller/service/logger 변경과 문서를 되돌리는 서버 재배포이며 DB 변경은 없습니다.
 - 외부 push는 이번 범위 밖이며 받은 초대 API와 DB 알림이 source of truth입니다.
 
 ## Migration과 롤백

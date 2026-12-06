@@ -2,6 +2,28 @@
 
 # 작업 일지
 
+## 2026-12-06
+
+### [DONE] 그룹 초대 응답 개선 변경사항 커밋 전 검증
+
+- 목적 — 2026-12-04에 완료한 그룹 초대 지연 응답 및 로그 분류 변경사항을 develop 브랜치의 단일 커밋으로 정리한다.
+- 변경·영향 — 기존 controller/service/logger, OpenAPI, 그룹 테스트 및 관련 문서를 함께 커밋 대상으로 확인했다. 추가 기능 변경, DB migration, 환경변수 변경은 없다.
+- 테스트 — `npm run build`, `node --test test/groupService.test.cjs` 10건 통과, `git diff --check` 통과. PostgreSQL 통합 및 전체 회귀 결과는 2026-12-04 검증 기록을 참조한다.
+- 롤백 — 해당 커밋을 revert하여 변경 전 상태로 되돌린다.
+- 다음 — 원격 push 및 배포는 이번 작업 범위에 포함하지 않는다.
+
+## 2026-12-04
+
+### [DONE] 취소된 그룹 초대의 지연 응답과 로그 분류 개선
+
+- 목적 — 초대 취소 후 알림 화면에서 뒤늦게 수락/거절하더라도 서버 장애로 기록되지 않고 현재 상태에 맞는 안내를 반환한다.
+- 확인 — 기존 취소 transaction은 `CANCELED`와 원본 알림의 버튼 제거를 저장한다. 응답 transaction은 이미 처리된 초대를 409로 거절하지만 controller가 이를 error 레벨로 분류한다. 운영 당시 요청의 실제 원인은 로그 원문을 확인하지 않아 확정하지 않는다.
+- 변경·영향 — **Behavior change**: 취소된 초대의 지연 수락/거절은 기존 `409 GROUP_INVITATION_ALREADY_PROCESSED`와 `취소된 그룹 초대입니다.`를 반환한다. controller에서 매핑한 도메인 4xx는 info/denied, 500은 error/error로 기록하고 `http_status`, `error_code`, 고정 공개 `error_message`, 검증된 `invitation_id`를 추가했다. 그룹 잠금, 권한, DB·응답 구조, 기존 취소 transaction은 유지한다. Flutter의 기존 코드 처리(받은 초대 새로고침·PENDING 버튼 제한)를 활용하며 Flutter 소스는 수정하지 않았다. [ADR-0062](DECISIONS.md#adr-0062-그룹-초대-상태-충돌은-서버-장애와-분리한다)
+- 파일 — [그룹 서비스](../src/services/groupService.ts), [controller](../src/controllers/groupController.ts), [logger](../src/utils/logger.ts), [OpenAPI](../src/openapi/groupOpenApi.json), [서버 가이드](GROUP_API_GUIDE.md#초대와-알림), [Flutter 가이드](GROUP_FRONTEND_API_GUIDE.md#67-초대-수락거절), [검증 체크리스트](GROUP_RUNTIME_VERIFICATION_CHECKLIST.md).
+- 테스트 — 수정 전 모의 DB/실제 HTTP 테스트에서 취소 시 일반 처리 완료 안내를 반환함을 재현했다. 변경 후 strict TypeScript 빌드, 그룹 단위/HTTP 10건, 격리 PostgreSQL 16/실제 HTTP 통합 9건 통과. 알림 조회→취소→지연 수락/거절→원본 알림 재조회, 신규 멤버/결과 알림 미생성, 취소 시각 보존, PENDING 목록 제외, 두 409의 info/denied 로그 및 실제 예외의 500/error 로그·민감 정보 비노출을 검증했다. 전용 DB 컨테이너/네트워크는 제거했다. 전체 회귀 159 pass/19 skip/3 fail(Apple 배포·문서 관련 기존 실패 3건은 별도 변경 전 HEAD 사본에서 동일하게 재현; 이번 작업 범위 밖). [HTTP 회귀](../test/groupService.test.cjs) · [PostgreSQL 통합](../test/groupIntegration.test.cjs)
+- 롤백 — service/controller/logger와 OpenAPI·테스트·문서의 변경을 함께 되돌려 서버를 재배포한다. 데이터 복구나 migration은 필요하지 않다. 이전 이미지에서는 도메인 409가 다시 error로 기록된다.
+- 다음 — Stage/운영 배포 및 두 계정 실기기 인수는 미수행. 앱의 알림 목록 갱신 UX와 Grafana 5xx 경보를 확인한다.
+
 ## 2026-11-30
 
 ### [TODO] 앱 게시판 관리 배포

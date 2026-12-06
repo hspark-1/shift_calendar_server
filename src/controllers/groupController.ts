@@ -122,8 +122,10 @@ function sendSuccess(
     request_id: req.request_id,
     actor_user_id: actorId(req),
     group_id: metadata?.group_id,
+    invitation_id: req.params.invitation_id,
     action,
     result: "success",
+    http_status: status,
     duration_ms: Date.now() - started_at,
     range_days: metadata?.range_days,
     member_count: metadata?.member_count,
@@ -141,39 +143,51 @@ function handleError(
   group_id?: string,
 ): void {
   const error_code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
-  const error_info = group_error_http_map[error_code];
+  const error_info = Object.hasOwn(group_error_http_map, error_code)
+    ? group_error_http_map[error_code]
+    : undefined;
   if (error_info) {
+    const canceled = error instanceof groupService.GroupInvitationCanceledError;
+    const error_message = canceled
+      ? "취소된 그룹 초대입니다."
+      : error_info.message;
     res.status(error_info.status).json({
       success: false,
-      error: { code: error_code, message: error_info.message },
+      error: { code: error_code, message: error_message },
     });
     logGroupEvent({
       request_id: req.request_id,
       actor_user_id: actorId(req),
-      group_id,
+      group_id: canceled ? error.group_id : group_id,
+      invitation_id: req.params.invitation_id,
       action,
-      result:
-        error_info.status === 403 || error_code === "GROUP_NOT_FOUND"
-          ? "denied"
-          : "error",
+      result: "denied",
+      http_status: error_info.status,
+      error_code,
+      error_message,
       duration_ms: Date.now() - started_at,
     });
     return;
   }
   logError("group_controller_failed", error, req.request_id);
+  const internal_error = {
+    code: "INTERNAL_SERVER_ERROR",
+    message: "서버 오류가 발생했습니다.",
+  };
   res.status(500).json({
     success: false,
-    error: {
-      code: "INTERNAL_SERVER_ERROR",
-      message: "서버 오류가 발생했습니다.",
-    },
+    error: internal_error,
   });
   logGroupEvent({
     request_id: req.request_id,
     actor_user_id: actorId(req),
     group_id,
+    invitation_id: req.params.invitation_id,
     action,
     result: "error",
+    http_status: 500,
+    error_code: internal_error.code,
+    error_message: internal_error.message,
     duration_ms: Date.now() - started_at,
   });
 }

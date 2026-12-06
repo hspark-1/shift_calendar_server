@@ -212,8 +212,12 @@ export interface GroupLogEvent {
   request_id?: string;
   actor_user_id: string;
   group_id?: string;
+  invitation_id?: string;
   action: string;
   result: "success" | "denied" | "error";
+  http_status: number;
+  error_code?: string;
+  error_message?: string;
   duration_ms: number;
   range_days?: number;
   member_count?: number;
@@ -228,8 +232,12 @@ export function logGroupEvent(event: GroupLogEvent): void {
     request_id: event.request_id ?? null,
     actor_user_id: event.actor_user_id,
     group_id: event.group_id ?? null,
+    invitation_id: event.invitation_id ?? null,
     action: event.action,
     result: event.result,
+    http_status: event.http_status,
+    error_code: event.error_code ?? null,
+    error_message: event.error_message ?? null,
     duration_ms: event.duration_ms,
     range_days: event.range_days ?? null,
     member_count: event.member_count ?? null,
