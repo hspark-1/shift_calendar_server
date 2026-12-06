@@ -113,6 +113,8 @@ Google 소스3d61f36과 기존 개인 일정1~5 변경을 포함한 origin/devel
 
 제품 소스는 origin/develop을 정본으로 하고 deploy/main은 develop을 실제 merge로 통합한다. 선별 cherry-pick 배포를 기본으로 사용하지 않으며 비공개 배포 파일/secret은 main에만 보존한다. 병합 전체의 DB/env/호환성·충돌 해결·CI/health를 확인하고 이력은 force push로 변경하지 않는다. 상세는 DEPLOYMENT_GUIDE의 개발/배포 브랜치 병합 원칙을 따른다.
 
+2026-12-06 사용자 재확인: 공개 develop→비공개 main 단방향 실제 merge를 필수로 하고 배포 전 최신 origin/develop의 ancestor 포함 및 merge 양쪽 parent를 확인한다. 명시적 부분 배포 요청 없이는 cherry-pick/패치 복사로 대체하지 않는다. 로컬 main은 최신 deploy/main으로 fast-forward한 뒤 병합하고, private 설정을 역병합/공개 푸시하지 않는다. [필수 병합 절차](DEPLOYMENT_GUIDE.md#개발배포-브랜치-병합-원칙-2026-11-13).
+
 ## Google 사진 수집 중단·선택 전화번호 (2026-11-13)
 
 - **Behavior change / ADR-0049**: Google picture를 추출·신규 저장하지 않고 기존 사진/key·이메일·이름·번호·프로필 완료 상태는 보존한다. 아래 과거 Google 기본 프로필 전용 설명보다 이 절이 우선한다.

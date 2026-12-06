@@ -9,6 +9,17 @@
 - 충돌은 제품 코드/계약의 최신 정책과 비공개 배포 설정을 함께 보존하도록 파일별로 해결한다. 비공개 workflow/secret/운영 파일을 공개 develop으로 역병합하지 않는다.
 - 병합되는 전체 제품 변경의 DB/env/구형 앱 호환을 확인하고, 사전 검증·CI·Stage/운영 health를 통과한 뒤 완료로 기록한다. SQL은 필요한 증분 migration만 별도 확인하며 배포 과정에서 final_schema.sql을 실행하지 않는다.
 
+2026-12-06 재확인: 분리 목적은 공개 개발 이력과 비공개 배포 설정을 단방향으로 통합하는 것이다. 선별 패치 적용으로 대체하지 않는다. 실제 제품 배포 시 다음을 순서대로 확인한다.
+
+1. develop에서 개발·테스트·커밋 후 `git push origin develop`.
+2. `git fetch origin develop`, `git fetch deploy main` 후 깨끗한 main에서 `git merge --ff-only deploy/main`으로 배포 기준 동기화.
+3. `git merge --no-ff origin/develop`으로 실제 병합. 충돌은 공개 제품 변경과 기존 private 배포 자료를 보존하도록 해결한다. 이미 포함된 develop 커밋은 중복 병합하지 않는다.
+4. `git merge-base --is-ancestor origin/develop HEAD`가 성공하는지 확인하고 실제 merge commit은 `git rev-list --parents -n 1 HEAD`로 양쪽 parent를 기록한다. 전체 변경/테스트/민감정보 경계를 검증한다.
+5. `git push deploy main` 후 자동 CI와 Stage·운영 배포/health를 확인한다.
+
+공개 origin에는 develop만 푸시하는 것을 원칙으로 한다. 비공개 main의 역병합·force push·이력 재작성은 금지한다. 기존 선별 반영으로 미병합된 변경이 있다면 전체 영향 및 충돌 해결을 확인해야 한다. 부분 배포는 사용자 명시 요청이 있는 예외로만 처리한다.
+
+
 ## 배포 전 검증
 
 ```bash

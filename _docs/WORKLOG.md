@@ -4,6 +4,13 @@
 
 ## 2026-12-06
 
+### [DONE] 공개 develop → 비공개 main 실제 병합 배포 원칙 재확인
+
+- 목적 — 사용자가 공개 개발 이력과 비공개 배포 자료 분리 목적을 명확히 하고 앞으로 실제 merge로 배포하도록 요청했다.
+- 변경·영향 — 기존 ADR-0050/배포 가이드 원칙을 재확인하고 로컬 `AGENTS.md`(Git 제외)에 cherry-pick/선별 패치 배포 금지, 최신 main fast-forward→develop 실제 merge 및 ancestor·두 parent 확인, private 역병합/공개 푸시 금지를 명시했다. [DEPLOYMENT_GUIDE](DEPLOYMENT_GUIDE.md#개발배포-브랜치-병합-원칙-2026-11-13), PROJECT_CONTEXT, DECISIONS 동기화. 제품 코드·DB/env 변경 없음.
+- 검증 — 개발 브랜치 전환 및 문서 diff 검사, 기존 ADR·공개/비공개 경계와 일치 확인. 제품 소스 수정이 없어 빌드/DB 테스트를 실행하지 않았다.
+- 롤백/다음 — 문서/AGENTS의 이번 문구만 복원 가능. 기존 분기된 이력은 다음 사용자 승인 배포에서 미배포 변경·충돌을 검토한 실제 merge로 통합한다. 이번에는 원격 병합·푸시·재배포를 수행하지 않았다.
+
 ### [DONE] Android 선택 표시 빌드 번호 계약 커밋·푸시·Stage/운영 배포
 
 - 목적 — 사용자 요청으로 새 표시용 빌드 번호 계약과 관련 문서를 커밋·푸시하고 Stage 및 운영에 배포한다.
