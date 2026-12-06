@@ -1,5 +1,13 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## Android versionCode와 표시용 번호 분리
+
+기존 v2 APK의 `latest_build_number`는 Android 실제 versionCode 및 URL 파일명용으로 유지한다. 화면 표시 전용 `latest_release_build_number`는 선택 필드(1~2147483647)로 추가한다. APK에서 생략/null이면 응답에서 생략하고 FE는 내부 번호를 표시한다. NONE은 생략/null만 허용하며 정상 응답은 기존과 동일하다. 기존 v1 응답에 추가하지 않는다.
+
+예시(출시 아님): 1.3.0(1)의 내부 번호 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 공개7 설정은 유지하며 표시 번호만 변경해 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
+
+파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 현재 코드는 로컬 개발 변경분이며 운영 배포를 의미하지 않는다.
+
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
 **상태: 2026-12-06 Stage/운영 APK 채널 활성화 배포 완료(19:36 KST). 세 채널 최소2, APK 공개 빌드7/최신호환2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
@@ -60,7 +68,7 @@
 
 ### v2 필드 검증
 
-모든 필드 필수 존재. APK일 때 메타데이터는 전부 non-null, NONE일 때 APK 메타데이터는 모두 null이다.
+기존 필드는 모두 필수 존재한다. APK일 때 기존 메타데이터는 전부 non-null, NONE일 때 기존 APK 메타데이터는 모두 null이다. 신규 `latest_release_build_number`만 선택이다.
 
 | 필드 | APK | NONE |
 |---|---|---|
@@ -70,6 +78,7 @@
 | `latest_compatibility_version` | 최소값 이상, 정수 0~2147483647 | null |
 | `latest_version` | 실제 versionName, X.Y.Z (각 숫자 0 또는 leading zero 없는 양의 정수) | null |
 | `latest_build_number` | 실제 versionCode 정수 1~2147483647 | null |
+| `latest_release_build_number` | 선택 표시 번호 정수 1~2147483647, 생략/null이면 기존 표시 | 생략/null |
 | `update_method` | APK | NONE |
 | `update_url` | 정확한 `https://www.shiftmate.co.kr/download/ShiftMate-X.Y.Z-N-android.apk` | null |
 | `apk_size_bytes` | 정수 1~536870912 (512 MiB) | null |

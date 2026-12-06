@@ -4,6 +4,21 @@
 
 ## 2026-12-06
 
+### [TODO] Android 선택 표시 빌드 번호 계약 커밋·푸시·Stage/운영 배포
+
+- 목적 — 사용자 요청으로 새 표시용 빌드 번호 계약과 관련 문서를 커밋하고 공개 develop에 반영한 뒤 비공개 main 자동 배포를 진행한다.
+- 범위 — 현재 수정된 서버 코드/테스트/문서 8파일. 실제 공개 빌드7·세 채널 최소2 및 DB/env/iOS/Play 유지. 기존 별도 그룹 변경은 이번 APK 배포 대상에서 제외한다.
+- 로컬 검증 — strict TypeScript build 및 정책 회귀 20/20 통과. 공개 develop에 예정된 변경 경로·자격증명 패턴 검사 완료.
+- 검증/다음 — 정책 회귀, 비공개 main 전체 회귀, 공개/비공개 원격 변경 범위 확인 및 배포 후 실제 정책/Swagger·readiness 확인. 롤백은 새 선택 필드 생략 또는 이전 검증 이미지로 복원한다.
+
+
+### [DONE] Android APK 표시용 빌드 번호 계약 분리
+
+- 목적 — 실제 versionCode는 연속 증가시키고 표시용 빌드 번호는 버전별로 초기화할 수 있도록 FE ADR-0130과 신규 선택 필드를 연계한다.
+- 변경/영향 — 기존 `src/config/appVersionPolicy.ts`의 APK/NONE 선택 필드 타입, 서비스의 유효성·응답 투영, OpenAPI·정책 테스트와 [서버 정책](APP_VERSION_POLICY.md#android-versioncode와-표시용-번호-분리), ADR-0065를 반영했다. 최신 표시 번호 `latest_release_build_number`가 생략/null이면 기존 응답 그대로, 실제 번호·URL·서명 계약 및 iOS/Play v1 유지. 기존 공개 빌드7/최신·최소 호환2, DB/env 및 운영 정책 미변경.
+- 검증 — strict TypeScript build 성공, 정책 20/20 통과(가상 실제 versionCode8/표시1 HTTP, 구 v1/7 APK/NONE, 잘못된 표시 번호 및 OpenAPI). 전체 서버 테스트 169 pass/19 skip/3 fail: 기존 public develop HEAD에 비공개 Apple migration·production compose 파일이 없고 기존 Apple 가이드가 Portal 문구를 포함하지 않는 것을 직접 확인. 관련 파일/테스트는 이번 변경 없음.
+- 롤백/다음 — 표시 필드를 생략하면 기존 DTO로 복귀한다. 기존 APK URL과 최소 호환 정책은 유지한다. 실제 신버전 APK 검증 및 별도 출시 승인 후 서버를 배포하며 이번에는 운영 배포/신규 번호 발급/기기 설치 없음.
+
 ### [DONE] Android APK 최소 호환2 활성화 및 Stage·운영 배포
 
 - 목적 — 사용자 요청으로 Stage/운영 세 채널 모두 최소 API 호환 번호2를 적용한다.

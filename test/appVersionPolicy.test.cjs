@@ -54,6 +54,12 @@ const apk_settings = Object.freeze({
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
 });
 const apk_metadata_fields = Object.keys(none_settings).filter(field => none_settings[field] === null);
+const next_release_settings = Object.freeze({
+  ...apk_settings,
+  latest_build_number: 8,
+  latest_release_build_number: 1,
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk",
+});
 const legacy_expected = {
   IOS: {
     schema_version: 1, platform: "IOS", minimum_compatibility_version: 2,
@@ -286,6 +292,13 @@ test("생성된 OpenAPI는 무인증·오류 DTO·캐시 및 추적 헤더 계�
       }
       assert.equal(available.properties.apk_size_bytes.maximum, 536870912);
       assert.equal(available.properties.latest_build_number.maximum, 2147483647);
+      assert.equal(available.properties.latest_release_build_number.minimum, 1);
+      assert.equal(available.properties.latest_release_build_number.maximum, 2147483647);
+      assert.equal(available.properties.latest_release_build_number.nullable, true);
+      assert.equal(available.required.includes("latest_release_build_number"), false);
+      assert.equal(disabled.required.includes("latest_release_build_number"), false);
+      assert.deepEqual(disabled.properties.latest_release_build_number.enum, [null]);
+      assert.equal(schemas.AppVersionPolicy.properties.latest_release_build_number, undefined);
       assert.equal(available.properties.latest_compatibility_version.maximum, 2147483647);
       assert.equal(available.properties.minimum_compatibility_version.maximum, 2147483647);
       for (const field of ["latest_version", "update_url", "apk_sha256", "apk_signing_certificate_sha256"]) {
@@ -364,7 +377,19 @@ test("Android 직접 배포 정본은 공개 빌드7·최소2·불변이며 기�
   assert.deepEqual(createAndroidApkVersionPolicy(settings), apkResponse({ ...apk_settings, message: "확인" }));
 });
 
-test("v2의 모든 필드는 필수이고 NONE은 최소0 및 모든 APK 메타데이터 null만 허용한다", () => {
+test("v2 표시용 번호는 versionCode와 독립이고 기존 계약은 유지한다", () => {
+  assert.deepEqual(createAndroidApkVersionPolicy(next_release_settings), apkResponse(next_release_settings));
+  assert.deepEqual(createAndroidApkVersionPolicy({ ...apk_settings, latest_release_build_number: null }), apkResponse(apk_settings));
+  assert.deepEqual(createAndroidApkVersionPolicy({ ...none_settings, latest_release_build_number: null }), apkResponse(none_settings));
+  for (const value of [0, -1, 1.5, "1", true, NaN, Infinity, 2147483648]) {
+    assertInvalidApk({ ...next_release_settings, latest_release_build_number: value }, "latest_release_build_number");
+  }
+  assert.equal(createAndroidApkVersionPolicy({ ...next_release_settings, latest_release_build_number: 2147483647 }).latest_release_build_number, 2147483647);
+  assertInvalidApk({ ...none_settings, latest_release_build_number: 1 }, "latest_release_build_number");
+  assertInvalidApk({ ...next_release_settings, update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-1-android.apk" }, "update_url");
+});
+
+test("v2 기존 필수 필드는 생략할 수 없고 NONE은 최소0 및 기존 APK 메타데이터 null만 허용한다", () => {
   for (const settings of [none_settings, apk_settings]) {
     for (const field of Object.keys(settings)) {
       const missing = { ...settings };
@@ -464,7 +489,7 @@ test("실제 앱 HTTP에서 세 채널 최소2, v2 NONE→APK→완화→NONE �
   try {
     for (const key of legacy_keys) process.env[key] = "invalid-env-override";
     await withServer(async base_url => {
-      for (const settings of [released_apk_settings, none_settings, apk_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
+      for (const settings of [released_apk_settings, none_settings, apk_settings, next_release_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
         policy_config.android_apk_version_policy = Object.freeze(settings);
         assert.doesNotThrow(validateAppVersionPolicyConfiguration);
         const cases = [

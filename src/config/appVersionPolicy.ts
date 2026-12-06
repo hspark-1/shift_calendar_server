@@ -16,7 +16,9 @@ export type AndroidApkVersionPolicySettings = AndroidApkPolicyBaseSettings & (
       readonly update_method: "APK";
       readonly latest_compatibility_version: number;
       readonly latest_version: string;
+      // 실제 Android versionCode를 유지한다. 별도 표시 번호는 선택이다.
       readonly latest_build_number: number;
+      readonly latest_release_build_number?: number | null;
       readonly update_url: string;
       readonly apk_size_bytes: number;
       readonly apk_sha256: string;
@@ -29,6 +31,7 @@ export type AndroidApkVersionPolicySettings = AndroidApkPolicyBaseSettings & (
       readonly latest_compatibility_version: null;
       readonly latest_version: null;
       readonly latest_build_number: null;
+      readonly latest_release_build_number?: null;
       readonly update_url: null;
       readonly apk_size_bytes: null;
       readonly apk_sha256: null;

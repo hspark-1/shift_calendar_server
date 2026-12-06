@@ -330,7 +330,7 @@
         }
       },
       "AndroidApkVersionPolicy": {
-        "description": "직접 배포 전용 v2 정책. 모든 필드 필수. APK/NONE을 update_method로 구분합니다.",
+        "description": "직접 배포 전용 v2 정책. latest_release_build_number만 선택 필드. APK/NONE을 update_method로 구분합니다.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/AndroidApkAvailablePolicy"
@@ -399,6 +399,13 @@
             "minimum": 1,
             "maximum": 2147483647,
             "description": "APK 실제 versionCode. 다음 출시에서 증가해야 합니다."
+          },
+          "latest_release_build_number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "표시용 빌드 번호(선택). 새 versionName에서 1로 초기화 가능. 생략/null이면 실제 versionCode 표시."
           },
           "update_method": {
             "type": "string",
@@ -498,6 +505,14 @@
             "enum": [
               null
             ]
+          },
+          "latest_release_build_number": {
+            "type": "integer",
+            "nullable": true,
+            "enum": [
+              null
+            ],
+            "description": "NONE은 생략 또는 null만 허용."
           },
           "update_method": {
             "type": "string",

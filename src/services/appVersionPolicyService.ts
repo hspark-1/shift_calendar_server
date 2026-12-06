@@ -114,6 +114,7 @@ export function createAndroidApkVersionPolicy(settings: AndroidApkVersionPolicyS
   };
   if (settings.update_method === "NONE") {
     if (minimum !== 0) invalidApkConfiguration("minimum_compatibility_version");
+    if (settings.latest_release_build_number != null) invalidApkConfiguration("latest_release_build_number");
     for (const field of apk_metadata_fields) {
       if (settings[field] !== null) invalidApkConfiguration(field);
     }
@@ -141,6 +142,10 @@ export function createAndroidApkVersionPolicy(settings: AndroidApkVersionPolicyS
   if (!isIntegerInRange(settings.latest_build_number, 1, max_compatibility_version)) {
     invalidApkConfiguration("latest_build_number");
   }
+  const release_build = settings.latest_release_build_number;
+  if (release_build != null && !isIntegerInRange(release_build, 1, max_compatibility_version)) {
+    invalidApkConfiguration("latest_release_build_number");
+  }
   // 문자열 완전 일치로 URL 정규화(포트, 경로, 인코딩 등)에 의한 차이를 허용하지 않는다.
   const expected_url = `https://www.shiftmate.co.kr/download/ShiftMate-${settings.latest_version}-${settings.latest_build_number}-android.apk`;
   if (settings.update_url !== expected_url) invalidApkConfiguration("update_url");
@@ -162,6 +167,7 @@ export function createAndroidApkVersionPolicy(settings: AndroidApkVersionPolicyS
     latest_compatibility_version: settings.latest_compatibility_version,
     latest_version: settings.latest_version,
     latest_build_number: settings.latest_build_number,
+    ...(release_build != null ? { latest_release_build_number: release_build } : {}),
     update_url: settings.update_url,
     apk_size_bytes: settings.apk_size_bytes,
     apk_sha256: settings.apk_sha256,
