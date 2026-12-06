@@ -89,6 +89,15 @@ Router (no-store, platform/update_channel 단일값 검증)
 
 2026-12-06 읽기 전용 외부 확인: 기존 QA 빌드2 공식 URL HEAD 200, 65,327,462 bytes, 정확한 APK MIME/attachment, no-store/nosniff, redirect 없음. 다운로드 디렉터리 HEAD 404, 지원·개인정보 페이지와 Stage/운영 API health 모두 200. 이는 기존 공개 경로 확인이며 신규 APK의 파일/해시/서명 또는 현재 서버 내부 Nginx 설정·권한과 v2 프록시 동작까지 확인한 것은 아니다. 새 APK 아티팩트, Stage/운영 v2 배포, 실기기 설치 및 새 파일 전체 외부 GET 인수는 미수행이다.
 
+### 로컬 강제 업데이트 화면 QA (2026-12-06)
+
+현재 개발 PC의 Git 제외 파일 `.vscode/app-version-policy-qa.cjs`는 기존 정책 코드·Express·ts-node에만 의존하는 정책 전용 테스트 서버다. 사용자 요청에 따라 미리 전체 GET 및 서명을 대조한 공식 빌드3의 메타데이터와 최소 호환1을 저장했다. 운영용 소스의 `android_apk_version_policy`는 NONE/0을 유지한다. `.vscode/launch.json`의 **Debug local APK policy QA (no DB)** 또는 서버 프로젝트 루트의 `node .vscode/app-version-policy-qa.cjs`로 실행한다. 같은 3000 포트의 정상 API 서버와 동시에 실행하지 않는다. 이 QA 서버는 정책 경로만 제공하며 DB/사용자 API는 실행하지 않는다.
+
+- 로컬 기준 변경: QA 파일의 `qa_settings.minimum_compatibility_version` 수정 후 QA 서버 재시작. 1이면 호환0 차단, 0이면 차단 비활성. 등록된 APK의 실제 호환2보다 최소값을 높일 수 없다.
+- 앱은 Debug 직접 배포 로컬 호환0 구성으로 실행한다. 홈→복귀/재실행에서 정책을 다시 조회한다.
+- 빌드6 기기에서 강제 화면과 '설치 가능한 새 버전이 아직 제공되지 않았어요' 및 업데이트 버튼 비활성을 실제로 확인했다. 빌드3보다 높은 빌드6에서 버튼이 비활성인 것은 정상적인 다운그레이드 방지다.
+- 테스트 종료: QA 최소0으로 재시작 또는 정상 API 서버의 v2 NONE/0을 앱에서 재조회하여 차단 캐시를 해제한다. QA 실행을 중단하고 정상 서버 실행 구성을 사용한다. 파일은 현재 PC 로컬용이며 공개/자동 배포 정본이 아니다.
+
 ### v2 롤백
 
 1. 문제가 있는 APK 채널만 최소값을 이전 허용값 또는 정상 NONE/0으로 바꾸고 재빌드·배포한다. v2 응답 200을 먼저 확인하고 차단 캐시 해제를 인수한다. endpoint 제거 또는 schema 1로만 회귀하면 이미 차단된 앱이 풀리지 않을 수 있다.

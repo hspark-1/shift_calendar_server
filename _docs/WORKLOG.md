@@ -4,6 +4,15 @@
 
 ## 2026-12-06
 
+### [DONE] 로컬 APK 화면 QA 설정 재실행 보존 및 실기기 강제 화면 확인
+
+- 목적 — 이전 실행 세션의 임시 정책이 서버 종료와 함께 사라져 앱의 정책 확인이 실패한 상황을 해결한다.
+- 근거 — 최초 로컬 3000번 포트 미수신/HTTP 연결 실패, 제품 소스 정본 NONE/0이었다. FE의 direct debug local update test v0 실행 구성은 로컬 API와 호환 번호0을 사용한다.
+- 변경·영향 — 현재 PC의 Git 제외 `.vscode/app-version-policy-qa.cjs`에 실제 검증 빌드3/최소1 설정을 보존했다. 기존 ts-node/Express·정책 config/service/router/requestContext를 사용한 독립 QA 실행 파일로 DB·일반 앱 API를 실행하지 않는다. `.vscode/launch.json`에 `Debug local APK policy QA (no DB)` 추가. 사용 예: `node .vscode/app-version-policy-qa.cjs` 또는 해당 VS Code 실행 구성. 정상 서버와 동일 3000번 포트를 동시에 사용하지 않는다. 제품 정책/소스·운영·DB는 변경하지 않았다.
+- 검증 — JS 문법·Git 제외·diff 검사, 실제 로컬/LAN HTTP v2 APK 최소1/빌드3 및 기존 v1 IOS/ANDROID 최소2 200, 잘못된 IOS+APK 400/no-store/request ID 확인. 연결 기기 manifest versionCode6/versionName1.2.0을 확인하고 홈→앱 복귀만 수행했다. 실제 화면 캡처에서 '업데이트가 필요해요', 현재 v1.2.0(6), '설치 가능한 새 버전이 아직 제공되지 않았어요.' 및 업데이트 버튼 비활성을 확인했다. 앱 삭제/설치·기기 데이터 변경·운영 배포는 없었다.
+- 롤백 — QA 설정의 `minimum_compatibility_version`을 0으로 낮춰 QA 서버 재시작 후 앱이 200 정책을 다시 받게 하거나 정상 서버의 NONE/0을 재조회해 차단 캐시를 해제한다. 이후 QA 서버를 중단하고 필요하면 로컬 실행 파일/launch 항목만 제거한다. 실행 설정과 서버 자체는 개발 PC에만 존재한다.
+- 다음 — 강제 화면 인수 완료. 빌드3<6이므로 설치 버튼 비활성은 정상이고 설치 QA는 실제 상위 빌드7 이상 별도 인수 대상이다.
+
 ### [DONE] Android 빌드6 로컬 강제 업데이트 정책 QA 적용
 
 - 목적 — 직접 배포 Debug 앱 빌드6/시험 호환0에서 강제 업데이트 화면을 확인한다. 사용자가 신규 빌드7 대신 기존 빌드3 공식 APK를 대상으로 양수 최소값 적용을 요청했다.

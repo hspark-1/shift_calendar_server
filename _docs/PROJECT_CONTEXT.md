@@ -7,6 +7,7 @@
 - Router(no-store 및 단일 query 검증) → validateRequestMiddleware → Controller(채널 분기) → Service(설정/DTO 검증) → 기존 success/error 응답. 시작 시 양 플랫폼 v1과 v2를 DB 연결 전에 검증하며 런타임 설정 오류는 503 `APP_VERSION_POLICY_UNAVAILABLE` 및 값 원문 없는 설정 필드명 로그로 처리한다. 200/400/503 모두 no-store와 request ID를 제공한다.
 - APK 방식은 실제 versionName/versionCode/API 호환 번호/패키지/파일 바이트/전체 SHA-256/단일 signer 인증서 SHA-256을 필수 제공한다. URL은 정확한 `https://www.shiftmate.co.kr/download/ShiftMate-X.Y.Z-N-android.apk`만 허용하고 정책의 버전 및 빌드와 일치해야 한다. 동일 파일명 덮어쓰기와 redirect는 배포 절차에서 금지한다. 다운로드/서명 검증·사용자 승인 설치는 FE와 Android OS가 수행한다.
 - 공식 APK를 먼저 공개하고 외부 **전체 GET**으로 확인한 뒤 정책 전체를 원자적으로 수정·배포한다. 서비스는 실제 파일/인증서를 조회하거나 디렉터리를 자동 스캔하지 않는다. 긴급 롤백은 v2 endpoint 유지 및 정상 NONE/0(또는 이전 허용 최소값)을 먼저 배포한다. 최소값 인상은 별도 호환 규격·출시 인수 후 승인한다. 정책은 서버 인증/인가를 대체하지 않는다.
+- 별도 로컬 QA: Git 제외 `.vscode/app-version-policy-qa.cjs`와 VS Code `Debug local APK policy QA (no DB)` 구성으로 최소1/검증 빌드3을 실행하여 호환0·빌드6 실기기의 강제 화면을 확인했다. 이 서버는 제품 API/DB를 실행하지 않으며 운영 소스 정본을 바꾸지 않는다. [로컬 QA 실행/해제](APP_VERSION_POLICY.md#로컬-강제-업데이트-화면-qa-2026-12-06)
 - [서버·FE 계약/메타데이터 검증/파일별 역할/릴리스 및 롤백](APP_VERSION_POLICY.md#android-직접-배포-채널-v2-2026-12-06) · [ADR-0063](DECISIONS.md#adr-0063-android-apk-직접-배포-채널의-버전-정책을-분리한다) · [WORKLOG](WORKLOG.md#2026-12-06)
 
 
