@@ -17,11 +17,12 @@ const released_apk_settings = Object.freeze({
   minimum_compatibility_version: 2,
   latest_compatibility_version: 2,
   latest_version: "1.2.0",
-  latest_build_number: 7,
+  latest_build_number: 8,
+  latest_release_build_number: 8,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-7-android.apk",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-8-android.apk",
   apk_size_bytes: 65577782,
-  apk_sha256: "0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34",
+  apk_sha256: "0507793ce44045a5b54e679cd97d5e8eb7e9596f2e6c1260c26dcb538a3bd554",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
@@ -362,7 +363,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 2→0 복원을 응답�
   }
 });
 
-test("Android 직접 배포 정본은 공개 빌드7·최소2·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 공개 빌드8·표시8·최소2·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);

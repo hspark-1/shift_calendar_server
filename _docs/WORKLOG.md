@@ -4,6 +4,15 @@
 
 ## 2026-12-06
 
+### [TODO] 최신 Android APK 1.2.0(8) 등록 및 실제 develop→main 병합 배포
+
+- 목적 — 사용자 요청으로 공개된 APK 최신 빌드를 8로 올리고, 공개 develop을 비공개 main에 실제 merge한 뒤 Stage/운영에 배포한다.
+- 범위 — APK 실제 versionCode8·표시번호8·기존 최소/최신호환2 및 검증된 파일 메타데이터. 기존 iOS/Play 최소2 유지. develop 전체 병합의 기존 미배포 변경(그룹 초대 취소 개선)도 사전 영향/테스트/충돌 해결에 포함한다.
+- 사전 확인 — 공개 HTTPS HEAD/전체 GET 200, 65,577,782 bytes, 원본 byte-for-byte·SHA-256·단일 signer 일치, manifest 1.2.0+8/com.hspark.shiftmate 및 FE 표시8/호환2 증빙. 기존 QA signer 유지. DB/env/키 전환·파일 덮어쓰기 없음.
+- 로컬 검증 — strict TypeScript build 및 정책·그룹 회귀 30/30 통과.
+- 검증/롤백 — 정책 테스트, main 실제 merge 부모/ancestor 및 private 파일 보존·전체 회귀, 자동 CI·Stage/운영 실응답 확인. 문제 시 APK 채널 최소0/NONE으로 정상 완화 또는 이전 빌드7의 검증 설정/이미지 복원.
+
+
 ### [DONE] 공개 develop → 비공개 main 실제 병합 배포 원칙 재확인
 
 - 목적 — 사용자가 공개 개발 이력과 비공개 배포 자료 분리 목적을 명확히 하고 앞으로 실제 merge로 배포하도록 요청했다.

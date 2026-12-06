@@ -4,13 +4,13 @@
 
 기존 v2 APK의 `latest_build_number`는 Android 실제 versionCode 및 URL 파일명용으로 유지한다. 화면 표시 전용 `latest_release_build_number`는 선택 필드(1~2147483647)로 추가한다. APK에서 생략/null이면 응답에서 생략하고 FE는 내부 번호를 표시한다. NONE은 생략/null만 허용하며 정상 응답은 기존과 동일하다. 기존 v1 응답에 추가하지 않는다.
 
-예시(출시 아님): 1.3.0(1)의 내부 번호 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 공개7 설정은 유지하며 표시 번호만 변경해 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
+예시(출시 아님): 1.3.0(1)의 내부 번호 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 사용자 승인 최신 공개8 정책은 실제 번호8/표시 번호8을 함께 제공하며 최소2를 유지한다(배포 대기). 표시 번호만으로 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
 
-파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 2026-12-06 20:26 KST Stage·운영 배포를 완료했다. 기존 빌드7 및 최소2 응답은 그대로이며 Stage OpenAPI의 선택 필드 계약을 확인했다.
+파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 2026-12-06 20:26 KST Stage·운영 배포를 완료했다. 당시 기존 빌드7 및 최소2 응답은 그대로였으며 Stage OpenAPI의 선택 필드 계약을 확인했다.
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**상태: 2026-12-06 Stage/운영 APK 채널 활성화 배포 완료(19:36 KST). 세 채널 최소2, APK 공개 빌드7/최신호환2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+**상태: Stage/운영 APK 채널은 활성화 상태(세 채널 최소2). 최신 공개 빌드8/표시8/최신호환2로 소스 갱신, 배포 대기.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
 
 ### 공개 API 계약
 
@@ -24,22 +24,22 @@
 
 `platform`은 필수 단일 문자열 IOS/ANDROID, `update_channel`은 생략 또는 ANDROID의 정확한 단일 문자열 APK만 허용한다. 빈 값/대소문자 불일치/중복/배열/객체는 400. 기존 v1 응답에는 v2 필드를 추가하지 않는다. 200/400/503에 `Cache-Control: no-store`, `X-Request-ID`가 있다. 오류에는 기존 `success:false`, `error:{code,message}`, `request_id`를 반환한다. 400의 기존 `errors`에는 입력 원문이 없다. 503 안내는 `업데이트 정보를 확인하지 못했습니다.`이며 로그에는 안전한 설정 필드명(`ANDROID.APK.<field>`)·오류 코드·request ID를 남긴다. 인증/JWT 갱신·개인 정보·DB 접근은 없다.
 
-### 공개 빌드7 활성 정책 (2026-12-06 사용자 승인)
+### 공개 빌드8 최신 정책 (2026-12-06 사용자 승인)
 
-세 채널의 최소 API 호환 번호를 모두 2로 유지/설정한다. APK 직접 배포 채널의 소스 정본 및 Stage/운영에서 검증한 실제 응답값은 다음과 같다. 호환0/1인 v2 게이트 앱은 강제 업데이트 화면으로 이동하고 호환2 이상은 허용한다. 호환2인 앱은 더 높은 빌드가 있을 때 설정에서 선택 업데이트를 확인한다. 기존 Store 및 iOS의 v1 응답은 변경하지 않는다.
+세 채널의 최소 API 호환 번호를 모두 2로 유지/설정한다. APK 직접 배포 채널의 최신 소스 정본은 다음과 같다(배포 후 실제 응답 검증). 호환0/1인 v2 게이트 앱은 강제 업데이트 화면으로 이동하고 호환2 이상은 허용한다. 호환2인 앱은 더 높은 빌드가 있을 때 설정에서 선택 업데이트를 확인한다. 기존 Store 및 iOS의 v1 응답은 변경하지 않는다.
 
 | 정책 항목 | 값 |
 |---|---|
 | `update_method` | APK |
 | `minimum_compatibility_version` / `latest_compatibility_version` | 2 / 2 |
-| `latest_version` / `latest_build_number` | 1.2.0 / 7 |
-| `update_url` | `https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-7-android.apk` |
+| `latest_version` / `latest_build_number` / `latest_release_build_number` | 1.2.0 / 8 / 8 |
+| `update_url` | `https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-8-android.apk` |
 | `apk_size_bytes` | 65577782 |
-| `apk_sha256` | `0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34` |
+| `apk_sha256` | `0507793ce44045a5b54e679cd97d5e8eb7e9596f2e6c1260c26dcb538a3bd554` |
 | `apk_package_name` | com.hspark.shiftmate |
 | `apk_signing_certificate_sha256` | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
 
-공개 파일 전체 HTTPS GET·원본 비교, 크기·SHA-256·manifest·단일 인증서 검증을 재수행했다. 현재 공개 빌드7은 기존 QA 서명과 동일한 실제 Release 산출물이다. 사용자 승인 정책 적용은 기존 키를 유지하는 범위이며 정식 배포 키 전환은 별도 인수 사항이다. 호환 번호 비교는 build-number 비교와 독립이며 앱의 차단 게이트를 서버 인증/인가로 대체하지 않는다.
+공개 파일 전체 HTTPS GET·원본 비교, 크기·SHA-256·manifest·단일 인증서 검증을 재수행했다. 현재 공개 빌드8은 기존 빌드7과 동일한 QA 서명의 실제 Direct Release 산출물이며 내부 번호8/표시 번호8/FE 호환2 증빙을 확인했다. 기존 빌드7 파일은 변경하지 않는다. 사용자 승인 정책 적용은 기존 키를 유지하는 범위이며 정식 배포 키 전환은 별도 인수 사항이다. 호환 번호 비교는 build-number 비교와 독립이며 앱의 차단 게이트를 서버 인증/인가로 대체하지 않는다.
 
 ### 초기 비활성 및 긴급 복원 응답
 
@@ -119,7 +119,7 @@ Router (no-store, platform/update_channel 단일값 검증)
 
 ### 로컬 강제 업데이트 화면 QA (2026-12-06)
 
-현재 개발 PC의 Git 제외 파일 `.vscode/app-version-policy-qa.cjs`는 기존 정책 코드·Express·ts-node에만 의존하는 정책 전용 테스트 서버다. 최초 빌드3/최소1로 화면을 검증한 뒤 사용자 공개 빌드7의 전체 GET 및 서명을 대조하여 현재 설정을 빌드7/최소1/최신호환2로 갱신했다. 운영용 소스의 `android_apk_version_policy`는 NONE/0을 유지한다. `.vscode/launch.json`의 **Debug local APK policy QA (no DB)** 또는 서버 프로젝트 루트의 `node .vscode/app-version-policy-qa.cjs`로 실행한다. 같은 3000 포트의 정상 API 서버와 동시에 실행하지 않는다. 이 QA 서버는 정책 경로만 제공하며 DB/사용자 API는 실행하지 않는다.
+현재 개발 PC의 Git 제외 파일 `.vscode/app-version-policy-qa.cjs`는 기존 정책 코드·Express·ts-node에만 의존하는 정책 전용 테스트 서버다. 최초 빌드3/최소1로 화면을 검증한 뒤 사용자 공개 빌드7의 전체 GET 및 서명을 대조하여 현재 설정을 빌드7/최소1/최신호환2로 갱신했다. 로컬 QA 설정은 운영용 소스의 `android_apk_version_policy`와 독립이며 운영 정책을 덮어쓰지 않는다. `.vscode/launch.json`의 **Debug local APK policy QA (no DB)** 또는 서버 프로젝트 루트의 `node .vscode/app-version-policy-qa.cjs`로 실행한다. 같은 3000 포트의 정상 API 서버와 동시에 실행하지 않는다. 이 QA 서버는 정책 경로만 제공하며 DB/사용자 API는 실행하지 않는다.
 
 - 로컬 기준 변경: QA 파일의 `qa_settings.minimum_compatibility_version` 수정 후 QA 서버 재시작. 1이면 호환0 차단, 0이면 차단 비활성. 등록된 APK의 실제 호환2보다 최소값을 높일 수 없다.
 - 앱은 Debug 직접 배포 로컬 호환0 구성으로 실행한다. 홈→복귀/재실행에서 정책을 다시 조회한다.
