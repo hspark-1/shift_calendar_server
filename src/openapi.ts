@@ -2,6 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import swaggerUi from "swagger-ui-express";
 import { getBooleanEnvironmentVariable } from "./config/environment";
 import group_openapi from "./openapi/groupOpenApi.json";
+import push_preference_openapi from "./openapi/pushPreferenceOpenApi.json";
 import device_openapi from "./openapi/deviceOpenApi.json";
 import apple_auth_openapi from "./openapi/appleAuthOpenApi.json";
 import google_auth_openapi from "./openapi/googleAuthOpenApi.json";
@@ -21,6 +22,7 @@ const openapi = {
     title: "ShiftMate API",
   },
   tags: [
+    ...push_preference_openapi.tags,
     ...support_board_openapi.tags,
     ...phone_verification_openapi.tags,
     ...naver_auth_openapi.tags,
@@ -40,6 +42,7 @@ const openapi = {
     ...app_version_policy_openapi.paths,
     ...group_openapi.paths,
     ...device_openapi.paths,
+    ...push_preference_openapi.paths,
     ...apple_auth_openapi.paths,
     ...google_auth_openapi.paths,
     ...account_deletion_openapi.paths,
@@ -56,6 +59,7 @@ const openapi = {
       ...app_version_policy_openapi.components.schemas,
       ...group_openapi.components.schemas,
       ...device_openapi.components.schemas,
+      ...push_preference_openapi.components.schemas,
       ...apple_auth_openapi.components.schemas,
       ...google_auth_openapi.components.schemas,
       ...account_deletion_openapi.components.schemas,

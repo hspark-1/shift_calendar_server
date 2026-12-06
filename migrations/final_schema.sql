@@ -929,11 +929,25 @@ WHERE is_active = true
   AND push_permission_enabled = true
   AND provider_target IS NOT NULL;
 
+CREATE TABLE user_push_preferences (
+  user_id uuid PRIMARY KEY,
+  push_enabled boolean NOT NULL DEFAULT true,
+  disable_revision integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT fk_user_push_preferences_user
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+  CONSTRAINT ck_user_push_preferences_revision CHECK (disable_revision >= 0)
+);
+
+COMMENT ON TABLE user_push_preferences IS '계정별 전체 FCM 수신 선호. 행이 없으면 ON, OS 권한과 독립';
+COMMENT ON COLUMN user_push_preferences.disable_revision IS '실제 ON에서 OFF로 전환할 때만 증가하는 취소 revision';
+
 CREATE TABLE push_jobs (
   push_job_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   notification_id uuid NOT NULL,
   receiver_user_id uuid NOT NULL,
   target_policy text NOT NULL DEFAULT 'LATEST_ACTIVE',
+  preference_revision integer NOT NULL DEFAULT 0,
   title text NOT NULL,
   body text,
   data_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -962,6 +976,7 @@ CREATE TABLE push_jobs (
     status IN ('PENDING', 'PROCESSING', 'RETRY', 'COMPLETED', 'NO_TARGET', 'FAILED', 'EXPIRED', 'CANCELED')
   ),
   CONSTRAINT ck_push_jobs_attempt_count CHECK (attempt_count >= 0),
+  CONSTRAINT ck_push_jobs_preference_revision CHECK (preference_revision >= 0),
   CONSTRAINT ck_push_jobs_lock_pair CHECK (
     (locked_by IS NULL AND lease_until IS NULL)
     OR (locked_by IS NOT NULL AND lease_until IS NOT NULL)
@@ -1012,6 +1027,7 @@ COMMENT ON TABLE user_devices IS '앱 설치 단위 푸시 target. 사용자와 
 COMMENT ON COLUMN user_devices.provider_target IS 'FCM registration token 또는 향후 FID. API 응답과 로그에 노출하지 않는다.';
 COMMENT ON COLUMN user_devices.last_seen_at IS 'LATEST_ACTIVE 기기 선택의 1차 정렬 기준';
 COMMENT ON TABLE push_jobs IS 'notifications와 같은 transaction에서 생성되는 at-least-once 푸시 outbox';
+COMMENT ON COLUMN push_jobs.preference_revision IS 'enqueue 시점의 수신자 disable_revision. 불일치하면 전송하지 않음';
 COMMENT ON COLUMN push_jobs.data_payload IS 'FCM data용 문자열 값만 포함한 navigation metadata';
 COMMENT ON COLUMN push_jobs.cancel_requested_at IS '외부 전송 경합을 고려한 best-effort 취소 요청 시각';
 COMMENT ON TABLE push_deliveries IS 'push job이 최초 선택한 단일 기기와 provider 전송 결과';

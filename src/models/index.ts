@@ -71,3 +71,5 @@ export {
   default as PushDelivery,
   PushDeliveryStatus,
 } from "./PushDelivery";
+
+export { default as UserPushPreference } from "./UserPushPreference";

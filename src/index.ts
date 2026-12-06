@@ -26,6 +26,7 @@ import { profileImageJsonReplacer } from "./utils/profileImageLocation";
 import { validateAppVersionPolicyConfiguration } from "./services/appVersionPolicyService";
 import { firebasePhoneTokenVerifier } from "./services/firebasePhoneTokenVerifier";
 import { getSupportBoardMode, validateSupportBoardConfiguration } from "./config/supportBoard";
+import { pushPreferenceBodyErrorHandler } from "./controllers/pushPreferenceController";
 import { supportBoardErrorHandler } from "./controllers/supportBoardController";
 import { assertSupportBoardSchema } from "./services/supportBoardStore";
 
@@ -142,6 +143,7 @@ app.use(
   })
 );
 app.use("/api/v1/support-board", supportBoardErrorHandler);
+app.use("/api/v1/users/me/push-preferences", pushPreferenceBodyErrorHandler);
 
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");

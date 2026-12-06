@@ -248,14 +248,15 @@ HTTP Request
 
 ```text
 친구/그룹 도메인 transaction
-  → notifications + push_jobs 원자적 기록
-  → Push Worker가 job claim
+  → notifications 기록 + 계정 푸시 선호 ON인 경우 push_jobs 원자적 기록
+  → Push Worker가 job claim 및 수신 선호 revision 확인
   → 수신자의 같은 환경 최신 활성 기기 한 대를 delivery로 고정
+  → provider 호출 직전 최신 선호 재확인
   → FCM 전송 및 성공/재시도/종료 상태 기록
 ```
 
 - `notifications`는 기존 인앱 알림 화면의 원본이며, push 전용 컬럼을 추가하지 않습니다.
-- push 전달 상태와 기기 정보는 `push_jobs`, `push_deliveries`, `user_devices`에 분리합니다.
+- push 전달 상태와 기기 정보는 `push_jobs`, `push_deliveries`, `user_devices`에 분리합니다. `user_push_preferences`는 계정 단위 전체 ON/OFF와 disable revision을 보관합니다. 미설정 계정은 ON/revision 0입니다.
 - API 서버는 FCM을 직접 호출하지 않으며, 기능 활성화 이후 같은 transaction에서 생성된 job만 worker가 처리합니다.
 - 상세 계약과 운영 절차는 `_docs/PUSH_NOTIFICATION_GUIDE.md`를 따릅니다.
 
@@ -362,12 +363,14 @@ Flutter Kakao SDK Access Token
 ```text
 친구·그룹 도메인 transaction
   ├─ notifications INSERT (인앱 알림 원본)
-  └─ push_jobs INSERT (title/body/data snapshot, TTL 1시간)
+  └─ push_enabled=true일 때 push_jobs INSERT (snapshot, preference_revision, TTL 1시간)
       → commit
-      → Push Worker가 FOR UPDATE SKIP LOCKED + lease로 claim
+      → Push Worker가 FOR UPDATE SKIP LOCKED + claim별 고유 lease로 claim
+      → 계정 ON 및 revision 일치 확인
       → 수신자의 같은 환경 최신 활성 기기 한 대를 최초 1회 선택
       → push_deliveries에 선택을 고정
-      → 전송 직전 최신 FCM token 재조회
+      → 최신 FCM token 재조회 및 markSending
+      → provider 호출 직전 DB에서 계정 선호 일괄 재확인
       → Firebase Admin sendEach() → Android/iOS FCM
 ```
 
@@ -375,7 +378,7 @@ Flutter Kakao SDK Access Token
 - 대상 타입은 `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `GROUP_INVITATION`, `GROUP_INVITATION_ACCEPTED`, `GROUP_INVITATION_REJECTED`입니다.
 - 선택 순서는 `last_seen_at DESC`, `target_updated_at DESC NULLS LAST`, `device_id ASC`이며 같은 job에서 다른 기기로 fallback하지 않습니다.
 - 전달은 at-least-once입니다. FCM 성공 후 DB 반영 전 종료 시 중복될 수 있으므로 collapse ID와 클라이언트 `notification_id` 중복 제거를 함께 사용합니다.
-- 원본 요청·초대가 응답/취소/만료되면 미전송 job을 취소합니다. 이미 provider 호출이 시작된 경합은 best-effort 한계입니다.
+- 원본 요청·초대가 응답/취소/만료되면 미전송 job을 취소합니다. `GET/PUT /api/v1/users/me/push-preferences`는 프로필 완료 활성 계정의 전체 FCM 선호를 관리합니다. OFF 전 및 OFF 중 알림은 다시 ON이어도 소급 발송하지 않습니다. 마지막 DB 확인과 provider 호출 사이의 경합 및 이미 제출된 FCM 메시지는 best-effort 한계입니다.
 
 ### 폴더 구조
 
@@ -534,10 +537,15 @@ test/
 
 #### Push Worker 모듈
 
-- **`src/services/notificationService.ts` 역할**: 기존 인앱 알림과 제목·본문 snapshot을 가진 push job을 도메인 transaction에 함께 기록
+- **`src/services/notificationService.ts` 역할**: 기존 인앱 알림을 항상 만들고 계정 선호 ON이면 제목·본문 snapshot 및 revision을 가진 push job을 도메인 transaction에 함께 기록
 - **`src/services/deviceService.ts` 역할**: 인증 사용자 설치의 권한·FCM token·활성 상태를 환경별로 멱등 동기화
-- **`src/workers/pushWorker.ts` 역할**: `FOR UPDATE SKIP LOCKED` lease claim, 최신 활성 기기 고정 선택, FCM 전송·재시도·만료·정리
-- **의존성**: PostgreSQL push migration, 환경별 Firebase service account, `PUSH_JOB_ENQUEUE_ENABLED`와 `PUSH_WORKER_ENABLED`
+- **`src/workers/pushWorker.ts` 역할**: `FOR UPDATE SKIP LOCKED` lease claim, 선호와 revision 검사, 최신 활성 기기 고정 선택, FCM 전송·재시도·만료·정리
+- **`src/models/UserPushPreference.ts`, `src/services/pushPreferenceService.ts`** — private Sequelize 모델 및 미설정 기본값, 탈퇴와 직렬화한 멱등 저장, worker의 DB 선호 조회. 사용 예 `getPushPreference(user_id, transaction)` 및 `setPushPreference(user_id, false)`.
+- **`src/routes/pushPreferenceRoutes.ts`, `src/controllers/pushPreferenceController.ts`** — v1 공통 auth/profile gate 이후 본인 GET/PUT, strict boolean 검증 및 안전한 오류 응답. 사용 예 `PUT /api/v1/users/me/push-preferences`, JSON `{ "push_enabled": false }`.
+- **`src/openapi/pushPreferenceOpenApi.json`** — `src/openapi.ts`에 합성되는 공개 API 정의. `/api-docs/openapi.json`에서 사용.
+- **`migrations/add_user_push_preferences.sql`** — 기존 push migration 이후 적용할 expand SQL. 초기 DDL·schema.drawio와 일치하고 재실행 검증 포함. 대상 DB 백업 후 SQL 전체 실행.
+- **`test/pushIntegration.test.cjs`, `test/fixtures/pushIntegrationBaseSchema.sql`** — 격리 DB의 기존 데이터에 두 push migration을 순서대로 적용하고 HTTP 계약, 계정 탈퇴, revision, worker 경합을 검증. `npm run test:push-integration`.
+- **의존성**: PostgreSQL push migration 및 선호 expand migration, 환경별 Firebase service account, `PUSH_JOB_ENQUEUE_ENABLED`와 `PUSH_WORKER_ENABLED`
 - **사용 예**: API는 `npm start`, worker는 `npm run start:push-worker`; 초기 배포에서는 두 flag를 모두 `false`로 유지합니다.
 
 ---
@@ -1371,10 +1379,11 @@ AUTH_RATE_LIMIT_MAX=10
 - `actions`: 프론트 버튼/이동 동작을 표현하는 JSON 배열
 - 친구 요청 수신 알림은 `FRIEND_REQUEST`로 생성하고, 수락/거절 처리 후 원본 알림을 `FRIEND_REQUEST_ACCEPTED` 또는 `FRIEND_REQUEST_REJECTED`로 갱신
 
-#### UserDevice / PushJob / PushDelivery
+#### UserDevice / PushJob / PushDelivery / UserPushPreference
 
 - `user_devices`: 환경별 설치 UUID와 로그인 사용자, Android/iOS, 권한·활성 상태, FCM target, 앱 버전, 최신 활동 시각을 관리합니다. raw target은 API 응답과 로그에 노출하지 않습니다.
-- `push_jobs`: `notifications.notification_id`당 최대 1건이며 수신자와 표시/data snapshot, `LATEST_ACTIVE`, TTL, retry/lease 상태를 저장합니다. 과거 알림은 backfill하지 않습니다.
+- `push_jobs`: `notifications.notification_id`당 최대 1건이며 수신자와 표시/data snapshot, `LATEST_ACTIVE`, TTL, retry/lease 상태와 `preference_revision`을 저장합니다. 기존 job revision은 0이고 과거 알림은 backfill하지 않습니다.
+- `user_push_preferences`: `user_id` PK/FK(CASCADE), `push_enabled` boolean, `disable_revision` integer, `updated_at`. 행 없이 ON으로 읽으며 실제 ON→OFF에만 revision이 증가합니다. 로그아웃/OS 권한/친구 공개 설정과 독립적으로 유지합니다.
 - `push_deliveries`: job에서 최초 선택한 기기 1대를 고정하고 provider message ID, target SHA-256 hash, 시도/오류/전송 시각을 기록합니다.
 - Stage/Production은 DB, Firebase project, credential, `PUSH_APP_ENVIRONMENT`를 모두 분리합니다.
 

@@ -1,6 +1,6 @@
 import { getPrivacyRetentionDays } from "../config/privacy";
 import crypto from "crypto";
-import { Op, QueryTypes } from "sequelize";
+import { Op, QueryTypes, Transaction } from "sequelize";
 import {
   checkDatabaseConnection,
   connectDatabase,
@@ -25,6 +25,7 @@ import {
   PushSendResult,
 } from "../services/pushProvider";
 import { logError } from "../utils/logger";
+import { getPushPreference, getPushPreferences } from "../services/pushPreferenceService";
 
 interface ClaimedPushJob {
   push_job_id: string;
@@ -90,62 +91,59 @@ async function expireAndCancelJobs(): Promise<void> {
     "PUSH_MAX_ATTEMPTS",
     6,
   );
-  await sequelize.transaction(async (transaction) => {
-    await sequelize.query(
-      `
-        UPDATE push_deliveries AS delivery
-        SET status = CASE
-              WHEN job.cancel_requested_at IS NOT NULL THEN 'SKIPPED'
-              ELSE 'FAILED'
-            END,
-            error_code = CASE
-              WHEN job.cancel_requested_at IS NOT NULL THEN 'JOB_CANCELED'
-              WHEN job.expires_at <= now() THEN 'JOB_EXPIRED'
-              ELSE 'MAX_ATTEMPTS_EXCEEDED'
-            END,
-            next_retry_at = NULL,
-            updated_at = now()
-        FROM push_jobs AS job
-        WHERE delivery.push_job_id = job.push_job_id
-          AND delivery.status IN ('PENDING', 'SENDING', 'RETRY')
-          AND job.status IN ('PENDING', 'RETRY', 'PROCESSING')
-          AND (job.status <> 'PROCESSING' OR job.lease_until <= now())
-          AND (
-            job.cancel_requested_at IS NOT NULL
-            OR job.expires_at <= now()
-            OR job.attempt_count >= :max_attempts
-          )
-      `,
-      { replacements: { max_attempts }, transaction },
-    );
-    await sequelize.query(
-      `
-        UPDATE push_jobs
-        SET status = CASE
-              WHEN cancel_requested_at IS NOT NULL THEN 'CANCELED'
-              WHEN expires_at <= now() THEN 'EXPIRED'
-              ELSE 'FAILED'
-            END,
-            completed_at = now(),
-            locked_by = NULL,
-            lease_until = NULL,
-            updated_at = now(),
-            last_error_code = CASE
-              WHEN cancel_requested_at IS NOT NULL THEN last_error_code
-              WHEN expires_at <= now() THEN 'JOB_EXPIRED'
-              ELSE 'MAX_ATTEMPTS_EXCEEDED'
-            END
+  const terminal_rows = await sequelize.query<{ reason: string }>(
+    `
+      WITH terminal_jobs AS MATERIALIZED (
+        SELECT push_job_id, receiver_user_id, preference_revision, cancel_requested_at,
+               cancellation_reason, expires_at, last_error_code
+        FROM push_jobs
         WHERE status IN ('PENDING', 'RETRY', 'PROCESSING')
           AND (status <> 'PROCESSING' OR lease_until <= now())
-          AND (
-            cancel_requested_at IS NOT NULL
-            OR expires_at <= now()
-            OR attempt_count >= :max_attempts
-          )
-      `,
-      { replacements: { max_attempts }, transaction },
-    );
-  });
+          AND (cancel_requested_at IS NOT NULL OR expires_at <= now() OR attempt_count >= :max_attempts)
+        FOR UPDATE SKIP LOCKED
+      ), classified AS (
+        SELECT job.*, CASE
+          WHEN NOT COALESCE(preference.push_enabled, true)
+            OR COALESCE(preference.disable_revision, 0) <> job.preference_revision
+            THEN 'PUSH_PREFERENCE_DISABLED'
+          WHEN job.cancel_requested_at IS NOT NULL THEN 'JOB_CANCELED'
+          WHEN job.expires_at <= now() THEN 'JOB_EXPIRED'
+          ELSE 'MAX_ATTEMPTS_EXCEEDED'
+        END AS reason
+        FROM terminal_jobs job
+        LEFT JOIN user_push_preferences preference ON preference.user_id = job.receiver_user_id
+      ), updated_deliveries AS (
+        UPDATE push_deliveries AS delivery
+        SET status = CASE WHEN job.reason IN ('JOB_CANCELED', 'PUSH_PREFERENCE_DISABLED')
+                          THEN 'SKIPPED' ELSE 'FAILED' END,
+            error_code = job.reason, next_retry_at = NULL, updated_at = now()
+        FROM classified job
+        WHERE delivery.push_job_id = job.push_job_id
+          AND delivery.status IN ('PENDING', 'SENDING', 'RETRY')
+      )
+      UPDATE push_jobs AS job
+      SET status = CASE
+            WHEN terminal.reason IN ('JOB_CANCELED', 'PUSH_PREFERENCE_DISABLED') THEN 'CANCELED'
+            WHEN terminal.reason = 'JOB_EXPIRED' THEN 'EXPIRED'
+            ELSE 'FAILED'
+          END,
+          cancel_requested_at = CASE WHEN terminal.reason = 'PUSH_PREFERENCE_DISABLED'
+            THEN COALESCE(job.cancel_requested_at, now()) ELSE job.cancel_requested_at END,
+          cancellation_reason = CASE WHEN terminal.reason = 'PUSH_PREFERENCE_DISABLED'
+            THEN terminal.reason ELSE job.cancellation_reason END,
+          completed_at = now(), locked_by = NULL, lease_until = NULL, updated_at = now(),
+          last_error_code = CASE WHEN terminal.reason = 'JOB_CANCELED'
+            THEN job.last_error_code ELSE terminal.reason END
+      FROM classified terminal
+      WHERE job.push_job_id = terminal.push_job_id
+      RETURNING terminal.reason
+    `,
+    { replacements: { max_attempts }, type: QueryTypes.SELECT },
+  );
+  const canceled_count = terminal_rows.filter((row) => row.reason === preference_disabled_reason).length;
+  if (canceled_count > 0) {
+    console.log(JSON.stringify({ context: "push_job_canceled", reason: preference_disabled_reason, count: canceled_count }));
+  }
 }
 
 async function claimJobs(): Promise<ClaimedPushJob[]> {
@@ -157,7 +155,7 @@ async function claimJobs(): Promise<ClaimedPushJob[]> {
     "PUSH_JOB_LEASE_SECONDS",
     120,
   );
-  const locked_by = process.env.INSTANCE_NAME?.trim() || crypto.randomUUID();
+  const locked_by = `${process.env.INSTANCE_NAME?.trim() || "push"}:${crypto.randomUUID()}`;
   const max_attempts = getPositiveIntegerEnvironmentVariable(
     "PUSH_MAX_ATTEMPTS",
     6,
@@ -203,6 +201,73 @@ async function claimJobs(): Promise<ClaimedPushJob[]> {
   );
 }
 
+const preference_disabled_reason = "PUSH_PREFERENCE_DISABLED";
+
+function ownsClaim(job: PushJob | null, claimed_job: ClaimedPushJob): job is PushJob {
+  return job !== null && job.status === "PROCESSING" &&
+    job.locked_by === claimed_job.locked_by && job.lease_until !== null &&
+    job.lease_until.getTime() > Date.now();
+}
+
+async function finishBlockedJob(
+  job: PushJob,
+  reason: string,
+  transaction: Transaction,
+): Promise<void> {
+  const now = new Date();
+  const expired = reason === "JOB_EXPIRED";
+  await job.update({
+    status: expired ? "EXPIRED" : "CANCELED",
+    ...(expired ? {} : {
+      cancel_requested_at: job.cancel_requested_at ?? now,
+      cancellation_reason: reason,
+    }),
+    last_error_code: reason,
+    completed_at: now,
+    locked_by: null,
+    lease_until: null,
+    updated_at: now,
+  }, { transaction });
+  await PushDelivery.update({
+    status: expired ? "FAILED" : "SKIPPED",
+    error_code: reason,
+    next_retry_at: null,
+    updated_at: now,
+  }, {
+    where: {
+      push_job_id: job.push_job_id,
+      status: { [Op.in]: ["PENDING", "SENDING", "RETRY"] },
+    },
+    transaction,
+  });
+  if (reason === preference_disabled_reason) {
+    transaction.afterCommit(() => {
+      console.log(JSON.stringify({ context: "push_job_canceled", reason, count: 1 }));
+    });
+  }
+}
+
+async function checkClaimEligibility(
+  job: PushJob,
+  transaction: Transaction,
+  preference?: Awaited<ReturnType<typeof getPushPreference>>,
+): Promise<boolean> {
+  const current_preference = preference ?? await getPushPreference(job.receiver_user_id, transaction);
+  if (!current_preference.push_enabled || current_preference.disable_revision !== job.preference_revision) {
+    await finishBlockedJob(job, preference_disabled_reason, transaction);
+    return false;
+  }
+  if (job.cancel_requested_at) {
+    await finishBlockedJob(job, job.cancellation_reason ?? "JOB_CANCELED", transaction);
+    return false;
+  }
+  if (job.expires_at.getTime() <= Date.now()) {
+    await finishBlockedJob(job, "JOB_EXPIRED", transaction);
+    return false;
+  }
+  return true;
+}
+
 async function finishWithoutTarget(
   job: ClaimedPushJob,
   delivery?: PushDelivery,
@@ -210,35 +275,27 @@ async function finishWithoutTarget(
 ): Promise<void> {
   const now = new Date();
   await sequelize.transaction(async (transaction) => {
+    const job_row = await PushJob.findByPk(job.push_job_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!ownsClaim(job_row, job) || !await checkClaimEligibility(job_row, transaction)) return;
+    await job_row.update({
+      status: "NO_TARGET",
+      completed_at: now,
+      last_error_code: error_code,
+      locked_by: null,
+      lease_until: null,
+      updated_at: now,
+    }, { transaction });
     if (delivery) {
-      await delivery.update(
-        {
-          status: "SKIPPED",
-          error_code,
-          next_retry_at: null,
-          updated_at: now,
-        },
-        { transaction },
-      );
-    }
-    await PushJob.update(
-      {
-        status: "NO_TARGET",
-        completed_at: now,
-        last_error_code: error_code,
-        locked_by: null,
-        lease_until: null,
+      await delivery.update({
+        status: "SKIPPED",
+        error_code,
+        next_retry_at: null,
         updated_at: now,
-      },
-      {
-        where: {
-          push_job_id: job.push_job_id,
-          status: "PROCESSING",
-          locked_by: job.locked_by,
-        },
-        transaction,
-      },
-    );
+      }, { transaction });
+    }
   });
 }
 
@@ -250,39 +307,7 @@ async function prepareDelivery(
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    if (
-      !job ||
-      job.status !== "PROCESSING" ||
-      job.locked_by !== claimed_job.locked_by
-    ) {
-      return { kind: "IGNORED" as const };
-    }
-    const now = new Date();
-    if (job.cancel_requested_at) {
-      await job.update(
-        {
-          status: "CANCELED",
-          completed_at: now,
-          locked_by: null,
-          lease_until: null,
-          updated_at: now,
-        },
-        { transaction },
-      );
-      return { kind: "IGNORED" as const };
-    }
-    if (job.expires_at <= now) {
-      await job.update(
-        {
-          status: "EXPIRED",
-          completed_at: now,
-          last_error_code: "JOB_EXPIRED",
-          locked_by: null,
-          lease_until: null,
-          updated_at: now,
-        },
-        { transaction },
-      );
+    if (!ownsClaim(job, claimed_job) || !await checkClaimEligibility(job, transaction)) {
       return { kind: "IGNORED" as const };
     }
 
@@ -369,22 +394,12 @@ async function prepareDelivery(
 async function markSending(delivery: PreparedDelivery): Promise<boolean> {
   const now = new Date();
   return sequelize.transaction(async (transaction) => {
-    const [job_count] = await PushJob.update(
-      {
-        attempt_count: sequelize.literal("attempt_count + 1"),
-        updated_at: now,
-      },
-      {
-        where: {
-          push_job_id: delivery.job.push_job_id,
-          status: "PROCESSING",
-          locked_by: delivery.job.locked_by,
-          cancel_requested_at: null,
-        },
-        transaction,
-      },
-    );
-    if (job_count !== 1) return false;
+    const job = await PushJob.findByPk(delivery.job.push_job_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!ownsClaim(job, delivery.job) || !await checkClaimEligibility(job, transaction)) return false;
+    await job.update({ attempt_count: job.attempt_count + 1, updated_at: now }, { transaction });
     await PushDelivery.update(
       {
         status: "SENDING",
@@ -400,12 +415,40 @@ async function markSending(delivery: PreparedDelivery): Promise<boolean> {
   });
 }
 
+async function filterSendableDeliveries(deliveries: PreparedDelivery[]): Promise<PreparedDelivery[]> {
+  if (deliveries.length === 0) return [];
+  return sequelize.transaction(async (transaction) => {
+    const jobs = await PushJob.findAll({
+      where: { push_job_id: { [Op.in]: deliveries.map((delivery) => delivery.job.push_job_id) } },
+      order: [["push_job_id", "ASC"]],
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+    const jobs_by_id = new Map(jobs.map((job) => [job.push_job_id, job]));
+    const preferences = await getPushPreferences(jobs.map((job) => job.receiver_user_id), transaction);
+    const sendable_deliveries: PreparedDelivery[] = [];
+    for (const delivery of deliveries) {
+      const job = jobs_by_id.get(delivery.job.push_job_id) ?? null;
+      if (ownsClaim(job, delivery.job) && await checkClaimEligibility(job, transaction, preferences.get(job.receiver_user_id))) {
+        sendable_deliveries.push(delivery);
+      }
+    }
+    return sendable_deliveries;
+  });
+}
+
 async function markSuccess(
   delivery: PreparedDelivery,
   result: PushSendResult,
 ): Promise<void> {
   const now = new Date();
   await sequelize.transaction(async (transaction) => {
+    const job = await PushJob.findByPk(delivery.job.push_job_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!job || job.status !== "PROCESSING" || job.locked_by !== delivery.job.locked_by) return;
+
     await PushDelivery.update(
       {
         status: "SENT",
@@ -470,6 +513,12 @@ async function markFailure(
       )
     : null;
   await sequelize.transaction(async (transaction) => {
+    const job = await PushJob.findByPk(delivery.job.push_job_id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!job || job.status !== "PROCESSING" || job.locked_by !== delivery.job.locked_by) return;
+
     await PushDelivery.update(
       {
         status: can_retry ? "RETRY" : "FAILED",
@@ -509,10 +558,11 @@ export async function processPushBatch(provider: PushProvider): Promise<number> 
   const prepared_deliveries = prepared_results.filter(
     (delivery): delivery is PreparedDelivery => delivery !== null,
   );
-  const sendable_deliveries: PreparedDelivery[] = [];
+  const marked_deliveries: PreparedDelivery[] = [];
   for (const delivery of prepared_deliveries) {
-    if (await markSending(delivery)) sendable_deliveries.push(delivery);
+    if (await markSending(delivery)) marked_deliveries.push(delivery);
   }
+  const sendable_deliveries = await filterSendableDeliveries(marked_deliveries);
   if (sendable_deliveries.length === 0) return claimed_jobs.length;
 
   const results = await provider.sendBatch(
@@ -551,6 +601,8 @@ async function runHealthCheck(): Promise<void> {
     await connectDatabase();
     await checkDatabaseConnection();
     await sequelize.query("SELECT worker_name, last_seen_at FROM privacy_worker_heartbeats LIMIT 0");
+    await sequelize.query("SELECT push_enabled, disable_revision FROM user_push_preferences LIMIT 0");
+    await sequelize.query("SELECT preference_revision FROM push_jobs LIMIT 0");
     if (isPushWorkerEnabled()) {
       await createFirebasePushProvider().checkReady();
     }

@@ -8,10 +8,11 @@
 도메인 Service
   → Sequelize transaction
      ├─ notifications INSERT
-     └─ push_jobs INSERT
-  → Push Worker
+     └─ 계정 ON이면 push_jobs INSERT (preference_revision)
+  → Push Worker (계정 선호 및 revision 확인)
   → user_devices 최신 활성 기기 1대
   → push_deliveries 고정
+  → 발송 직전 계정 선호 및 revision 재확인
   → Firebase Admin sendEach()
 ```
 
@@ -23,10 +24,11 @@
 
 ## 2. DB migration
 
-적용 파일은 `migrations/add_push_notification_support.sql`입니다.
+적용 순서는 `migrations/add_push_notification_support.sql` → `migrations/add_user_push_preferences.sql`입니다. 기존 push schema가 설치되어 있으면 두 번째 SQL만 적용합니다.
 
 - `user_devices`: 환경별 설치 UUID, 사용자 귀속, 플랫폼, 권한/활성 상태, FCM target, 앱 버전과 활동 시각
-- `push_jobs`: 알림 snapshot, 수신자, TTL, 시도/가용 시각, lease, 취소/오류 상태
+- `push_jobs`: 알림 snapshot, 수신자, TTL, 시도/가용 시각, lease, 취소/오류 상태, enqueue 선호 `preference_revision`
+- `user_push_preferences`: `users.user_id`와 1:0~1, ON DELETE CASCADE. 전체 `push_enabled` 기본 true, nonnegative `disable_revision` 기본 0, `updated_at`. 신규 사용자 backfill 없이 행 미존재 시 ON/revision 0.
 - `push_deliveries`: 최초 선택한 단일 기기와 provider 결과
 
 핵심 제약은 다음과 같습니다.
@@ -69,7 +71,7 @@ Bearer 인증이 필요하며 같은 환경·설치 UUID 요청은 멱등입니�
 
 ## 4. 알림 생성과 stale job 취소
 
-친구/그룹 서비스는 `createNotificationWithPushJob()`을 호출자의 기존 Sequelize transaction에 전달합니다. 지원 타입이고 `PUSH_JOB_ENQUEUE_ENABLED=true`이면 `notifications`와 `push_jobs` 중 하나라도 실패할 때 도메인 transaction 전체가 rollback됩니다.
+친구/그룹 서비스는 `createNotificationWithPushJob()`을 호출자의 기존 Sequelize transaction에 전달합니다. 지원 타입이고 `PUSH_JOB_ENQUEUE_ENABLED=true`이면 현재 계정 선호를 같은 transaction에서 읽습니다. ON이면 job에 revision을 기록하고 OFF이면 인앱 알림만 생성합니다. 설정 조회 또는 job 생성 실패 시 도메인 transaction 전체가 rollback됩니다. enqueue flag OFF에서는 선호 조회 없이 인앱 알림을 생성합니다.
 
 job은 다음 문자열 data snapshot을 저장합니다.
 
@@ -88,7 +90,8 @@ job은 다음 문자열 data snapshot을 저장합니다.
 
 ### claim과 선택
 
-- `FOR UPDATE SKIP LOCKED`, `locked_by`, `lease_until`
+- `FOR UPDATE SKIP LOCKED`, claim별 고유 `locked_by`, `lease_until`
+- 준비, markSending, provider 호출 직전 batch에서 최신 DB 원본 선호를 검사합니다. OFF 또는 revision 불일치는 terminal `CANCELED`/`PUSH_PREFERENCE_DISABLED`, 미전송 delivery `SKIPPED`, `next_retry_at=null`, lease 해제로 처리합니다. `SENT`는 보존합니다. DB 오류 시 발송을 중단하고 lease 회수로 재시도합니다.
 - 기본 batch 20, lease 120초, poll 1초
 - 선택 조건: 같은 수신자/환경, 활성, 권한 허용, FCM token 보유
 - 정렬: `last_seen_at DESC`, `target_updated_at DESC NULLS LAST`, `device_id ASC`
@@ -127,7 +130,7 @@ npm run start:push-worker
 node dist/workers/pushWorker.js --healthcheck
 ```
 
-readiness는 PostgreSQL 연결과 Firebase credential access token을 확인하며 실제 메시지를 보내지 않습니다. worker 컨테이너의 `DB_POOL_MAX`는 2로 제한합니다.
+readiness는 PostgreSQL 연결과 선호 테이블/새 job revision 및 Firebase credential access token을 확인하며 실제 메시지를 보내지 않습니다. worker 컨테이너의 `DB_POOL_MAX`는 2로 제한합니다.
 
 ```text
 PUSH_JOB_ENQUEUE_ENABLED=false
@@ -169,3 +172,49 @@ rollback은 `PUSH_JOB_ENQUEUE_ENABLED=false` → worker 중지 → 이전 API �
 - 실기기: Android/iOS 6개 타입, 최신 한 대 전환, 권한/로그아웃/환경 격리, token 영구 오류 후 다음 알림의 차순위 선택, worker 중단 복구, stale 원본 push 취소
 
 Firebase/APNs 자격 증명과 실제 Stage/Production 기기는 저장소 외부 자원이므로 자동 테스트가 이를 대체하지 않습니다.
+
+## 계정 단위 전체 푸시 수신 설정
+
+### Flutter 연동 계약
+
+`GET /api/v1/users/me/push-preferences`와 `PUT /api/v1/users/me/push-preferences`는 Bearer 인증 및 프로필 완료가 필요합니다. `PUT`의 유일한 JSON 필드는 실제 boolean `push_enabled`입니다. 두 요청은 HTTP 200 및 `Cache-Control: no-store`를 반환합니다.
+
+```json
+{
+  "success": true,
+  "data": {
+    "push_enabled": false,
+    "updated_at": "2026-12-06T12:00:00.000Z"
+  }
+}
+```
+
+위 응답은 형식 예시입니다. 미설정 계정은 `{ "push_enabled": true, "updated_at": null }`이며 GET으로 행을 만들지 않습니다. 반복 동일값은 기존 갱신 시각과 revision을 유지합니다. 새 값 저장 후 서버 반환 상태를 사용합니다. revision, 토큰, 기기 ID, 타 계정 선호는 응답에 포함하지 않습니다. 공개 스펙은 `src/openapi/pushPreferenceOpenApi.json` 및 `/api-docs/openapi.json`입니다.
+
+| HTTP | 오류 코드 |
+| --- | --- |
+| 400 | `VALIDATION_ERROR`, `PROFILE_SETUP_REQUIRED` |
+| 401 | `UNAUTHORIZED` |
+| 409 | `ACCOUNT_DELETION_IN_PROGRESS` |
+| 503 | `PUSH_PREFERENCES_UNAVAILABLE` (선호 DB 조회/저장 실패) |
+
+실패 응답에 `success=false`, `error.code`, `error.message`, `request_id`를 제공합니다. 공통 인증 DB 장애는 기존 인증 middleware 정책을 따릅니다. 계정 OFF는 현재 및 향후 worker의 친구/그룹 FCM 타입에 적용하며 OS 권한과 독립입니다. 인앱 알림/미읽음, 계정 인증, 근무 출근 알람, 친구 공개 범위를 유지합니다. 기기 동기화/로그아웃/재설치는 선호를 변경하지 않습니다. 탈퇴 purge에서는 FK CASCADE로 설정이 제거됩니다. 도메인 transaction이 늦게 commit되거나 OFF 뒤 즉시 ON으로 복귀한 경우에도 이전 revision job은 발송되지 않습니다. 이미 시작된 provider 호출과 마지막 DB 조회 이후 외부 호출까지는 best-effort이며 직접 콘솔에서 보내는 FCM은 계약 범위 밖입니다.
+
+### 기존 환경 배포 순서와 rollback
+
+1. 복원 가능한 백업 및 대상 DB/기존 push schema를 확인하고 `migrations/add_user_push_preferences.sql` 전체를 적용합니다. 전용 SQL은 재적용 시 스키마와 제약을 확인하며 과거 사용자/알림을 backfill하지 않습니다. 초기화용 `final_schema.sql`은 운영에서 실행하지 않습니다. 기존 지원 게시판 migration 순서는 해당 가이드를 따릅니다.
+2. 혼합 버전 worker가 OFF를 무시하지 않도록 전환 중 enqueue와 worker를 중지합니다. Stage부터 producer 전체와 worker를 새 이미지로 전환하고 readiness와 실제 GET/PUT 및 기존 device API를 검증합니다.
+3. Stage에서 Android/iOS 실기기 및 mock/운영 발송 지표로 OFF 동안 provider 제출 0, ON 후 이전 revision 작업 미발송, 새 ON 알림 수신을 확인합니다. 운영도 동일 순서로 적용한 뒤 앱 UI를 활성화합니다. 새 env나 강제 업데이트는 필요하지 않습니다.
+4. 장애 시 앱 UI를 먼저 비노출하고 선호/revision gate를 유지합니다. 구 이미지 전환이 불가피하면 enqueue와 worker를 중지한 채 복구합니다. 확장 DDL 및 저장된 선호를 삭제하지 않습니다. 신버전 복구 후 기존 revision 불일치 job의 미발송을 확인하고 다시 활성화합니다.
+
+지표는 `push_preference` read/write success, `push_preference_read_failed`/`push_preference_write_failed`, `push_job_canceled` reason 및 count, 기존 worker heartbeat/queue age 및 delivery 상태를 관측합니다. markSending 후 차단된 작업은 `CANCELED`/`SKIPPED`로 분류됩니다. FCM 제출 직전의 시도 표시는 실제 성공/실패 건수와 구분합니다. 로그에는 요청 ID·분류·건수만 남깁니다.
+
+### 구현 파일 및 실행 예
+
+- `migrations/add_user_push_preferences.sql`, `migrations/final_schema.sql`, `schema.drawio`는 기존 schema의 증분/초기화 및 관계 모델입니다. 기존 push migration 이후 적용합니다.
+- `src/models/UserPushPreference.ts`, `src/services/pushPreferenceService.ts`는 Sequelize private 모델 및 선호 조회/멱등 쓰기입니다. `getPushPreference(user_id, transaction)`, `setPushPreference(user_id, false)`를 사용합니다.
+- `src/routes/pushPreferenceRoutes.ts`, `src/controllers/pushPreferenceController.ts`는 profile gate를 거친 계정 GET/PUT 및 JSON parser/validation 오류 매핑을 제공합니다. `curl` 등으로 Bearer 인증 `PUT`에 `{ "push_enabled": false }`를 보내 확인합니다.
+- `src/openapi/pushPreferenceOpenApi.json`은 OpenAPI 합성에 사용되는 계약 fragment입니다. API docs를 활성화한 환경에서 `/api-docs/openapi.json`을 확인합니다.
+- `test/pushNotification.test.cjs`, `test/pushIntegration.test.cjs`, `test/fixtures/pushIntegrationBaseSchema.sql`은 schema·OpenAPI 및 실제 PostgreSQL/HTTP/worker 동시성 검증을 위한 테스트입니다. `npm run build`, `node --test test/pushNotification.test.cjs`, `npm run test:push-integration`을 사용합니다. 마지막 명령은 고정 guard를 충족하는 전용 폐기 가능한 PostgreSQL 16에서만 실행합니다.
+
+실제 Stage/운영 migration·배포·실기기 수신 확인은 운영 인수 단계에서 기록합니다.

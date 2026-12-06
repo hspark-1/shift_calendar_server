@@ -1,3 +1,4 @@
+-- Pre-push schema for testing add_push_notification_support.sql followed by add_user_push_preferences.sql.
 DROP SCHEMA IF EXISTS public CASCADE;
 CREATE SCHEMA public;
 GRANT ALL ON SCHEMA public TO group_debug;

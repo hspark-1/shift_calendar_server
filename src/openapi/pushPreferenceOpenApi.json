@@ -1,0 +1,259 @@
+{
+  "tags": [
+    {
+      "name": "Push Preferences"
+    }
+  ],
+  "paths": {
+    "/users/me/push-preferences": {
+      "get": {
+        "tags": [
+          "Push Preferences"
+        ],
+        "summary": "내 계정 전체 푸시 수신 설정 조회",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "현재 확정 설정. 설정 행이 없으면 true와 null을 반환.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR 또는 PROFILE_SETUP_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ACCOUNT_DELETION_IN_PROGRESS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PUSH_PREFERENCES_UNAVAILABLE (설정 조회/저장 실패)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Push Preferences"
+        ],
+        "summary": "내 계정 전체 푸시 수신 설정 변경",
+        "description": "인앱 알림과 기기의 OS 권한에는 영향이 없습니다. OFF 이전 작업은 ON 복귀 시 재전송하지 않습니다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushPreferenceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "현재 확정 설정. 설정 행이 없으면 true와 null을 반환.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR 또는 PROFILE_SETUP_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ACCOUNT_DELETION_IN_PROGRESS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PUSH_PREFERENCES_UNAVAILABLE (설정 조회/저장 실패)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferenceError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PushPreferenceRequest": {
+        "type": "object",
+        "required": [
+          "push_enabled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "push_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PushPreferenceResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "push_enabled",
+              "updated_at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "push_enabled": {
+                "type": "boolean"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
+          }
+        }
+      },
+      "PushPreferenceError": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "request_id"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_ERROR",
+                  "PROFILE_SETUP_REQUIRED",
+                  "UNAUTHORIZED",
+                  "ACCOUNT_DELETION_IN_PROGRESS",
+                  "PUSH_PREFERENCES_UNAVAILABLE",
+                  "PHONE_VERIFICATION_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "request_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

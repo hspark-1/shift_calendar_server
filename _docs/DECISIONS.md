@@ -1,5 +1,14 @@
 # 아키텍처 결정 기록 (ADR)
 
+## ADR-0066: 계정 전체 푸시 선호와 disable revision으로 미전송 job을 제어한다
+
+- 배경(문제) — OS 권한 또는 기기의 활성 여부만으로는 앱 전체 푸시 OFF 및 여러 기기에서 일관된 수신 의사 유지가 불가능하다. 빠른 OFF→ON 사이의 기존 대기 job이 재발송될 수도 있다.
+- 선택지(대안) — OS 권한/기기 활성 상태 재사용, 계정 단위 선호만 저장, 계정 단위 선호와 ON→OFF revision 스냅샷을 함께 저장.
+- 결정(무엇을 선택) — 세 번째 방안. 별도 private `user_push_preferences`를 사용하고 미설정은 ON/revision 0으로 읽는다. `PUT`은 `users` 행의 NO KEY UPDATE lock으로 직렬화하고 실제 OFF 전환에만 revision을 높인다. enqueue 시 같은 transaction에서 선호를 읽고 ON인 경우에만 revision을 job에 저장한다. Worker는 준비·markSending·provider 호출 경계에서 선호 및 revision을 확인한다.
+- 근거(왜) — 구 앱 및 재등록에서도 계정 의사가 유지되고 시간 비교 없이 늦게 commit된 job과 OFF 이전 retry를 차단한다. 알림 FK의 key-share lock을 허용하면서 계정 탈퇴의 UPDATE lock과 충돌하도록 설계한다.
+- 결과/영향 — **Behavior change** 모든 서버 FCM 지원 타입에 계정 스위치가 적용되며 인앱 알림과 미읽음·출근 알람은 그대로 제공한다. 설정 조회 오류는 API 503, enqueue 실패 시 기존 transaction rollback, worker는 provider 호출 없이 lease로 회수한다. 차단 job은 CANCELED/미전송 delivery SKIPPED, reason `PUSH_PREFERENCE_DISABLED`로 종료하며 이미 SENT인 delivery를 보존한다. 최초 배포 시 additive migration 후 모든 producer와 worker를 전환한다. 마지막 조회 이후 이미 제출한 발송 회수는 보장하지 않는다. 신규 env 없이 기존 flag를 사용한다.
+- 추후 과제 — Stage 및 실기기 인수를 거친 후 앱 설정을 활성화한다. 장애 시 선호/revision을 보존하고 구 worker가 OFF를 무시하지 않도록 enqueue/worker 중지 후 복구한다. [푸시 알림 가이드](PUSH_NOTIFICATION_GUIDE.md#계정-단위-전체-푸시-수신-설정)
+
 ## ADR-0065: APK 표시용 빌드 번호는 선택 필드로 분리한다
 
 - 배경(문제): 표시 버전 증가로 빌드 번호를 1로 초기화하면 기존 Android versionCode 비교와 파일명 검증이 깨진다.

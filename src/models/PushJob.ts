@@ -16,6 +16,7 @@ interface PushJobAttributes {
   notification_id: string;
   receiver_user_id: string;
   target_policy: "LATEST_ACTIVE";
+  preference_revision: number;
   title: string;
   body: string | null;
   data_payload: Record<string, string>;
@@ -39,6 +40,7 @@ interface PushJobCreationAttributes
     PushJobAttributes,
     | "push_job_id"
     | "target_policy"
+    | "preference_revision"
     | "body"
     | "priority"
     | "status"
@@ -62,6 +64,7 @@ class PushJob
   declare notification_id: string;
   declare receiver_user_id: string;
   declare target_policy: "LATEST_ACTIVE";
+  declare preference_revision: number;
   declare title: string;
   declare body: string | null;
   declare data_payload: Record<string, string>;
@@ -105,6 +108,7 @@ PushJob.init(
       allowNull: false,
       defaultValue: "LATEST_ACTIVE",
     },
+    preference_revision: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     title: { type: DataTypes.TEXT, allowNull: false },
     body: { type: DataTypes.TEXT, allowNull: true },
     data_payload: {

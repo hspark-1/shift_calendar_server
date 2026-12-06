@@ -10,6 +10,8 @@ import {
   isPushJobEnqueueEnabled,
 } from "../config/push";
 
+import { getPushPreference } from "./pushPreferenceService";
+
 const push_notification_types = new Set([
   "FRIEND_REQUEST",
   "FRIEND_ACCEPTED",
@@ -51,6 +53,9 @@ export async function createNotificationWithPushJob(
     return notification;
   }
 
+  const preference = await getPushPreference(input.user_id, transaction);
+  if (!preference.push_enabled) return notification;
+
   const now = new Date();
   const expires_at = new Date(
     now.getTime() + getPushJobTtlSeconds() * 1000,
@@ -59,6 +64,7 @@ export async function createNotificationWithPushJob(
     {
       notification_id: notification.notification_id,
       receiver_user_id: input.user_id,
+      preference_revision: preference.disable_revision,
       title: input.title,
       body: input.body ?? null,
       data_payload: {

@@ -66,3 +66,29 @@ test("worker는 만료 lease의 취소·TTL·최대 시도를 terminal 상태로
   assert.match(worker, /MAX_ATTEMPTS_EXCEEDED/);
   assert.match(worker, /delivery\.status IN \('PENDING', 'SENDING', 'RETRY'\)/);
 });
+
+test("선호 migration 및 OpenAPI는 계정 단위 전체 스위치와 내부 revision 계약을 고정한다", () => {
+  const root = path.join(__dirname, "..");
+  const migration = fs.readFileSync(path.join(root, "migrations/add_user_push_preferences.sql"), "utf8");
+  const final_schema = fs.readFileSync(path.join(root, "migrations/final_schema.sql"), "utf8");
+  for (const ddl of [migration, final_schema]) {
+    assert.match(ddl, /user_push_preferences/);
+    assert.match(ddl, /push_enabled boolean NOT NULL DEFAULT true/);
+    assert.match(ddl, /disable_revision integer NOT NULL DEFAULT 0/);
+    assert.match(ddl, /preference_revision integer NOT NULL DEFAULT 0/);
+    assert.match(ddl, /ck_user_push_preferences_revision CHECK \(disable_revision >= 0\)/);
+  }
+  assert.doesNotMatch(migration, /\b(DROP|TRUNCATE|INSERT INTO)\b/i);
+  const spec = require("../src/openapi/pushPreferenceOpenApi.json");
+  const route = spec.paths["/users/me/push-preferences"];
+  assert.deepEqual(route.get.security, [{ bearerAuth: [] }]);
+  assert.deepEqual(route.put.security, [{ bearerAuth: [] }]);
+  const request = spec.components.schemas.PushPreferenceRequest;
+  assert.equal(request.additionalProperties, false);
+  assert.deepEqual(request.required, ["push_enabled"]);
+  assert.deepEqual(Object.keys(request.properties), ["push_enabled"]);
+  const data = spec.components.schemas.PushPreferenceResponse.properties.data;
+  assert.deepEqual(data.required, ["push_enabled", "updated_at"]);
+  assert.equal(data.properties.updated_at.nullable, true);
+  assert.deepEqual(Object.keys(data.properties), ["push_enabled", "updated_at"]);
+});
