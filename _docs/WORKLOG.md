@@ -4,14 +4,14 @@
 
 ## 2026-12-06
 
-### [TODO] Android APK 최소 호환2 활성화 및 Stage·운영 배포
+### [DONE] Android APK 최소 호환2 활성화 및 Stage·운영 배포
 
-- 목적 — 사용자 요청으로 세 채널 모두 최소 API 호환 번호2를 적용한다.
-- 범위 — iOS/Play 정책은 기존 최소2 유지. APK 채널을 NONE/0→검증된 공개 빌드7 APK/최소2로 변경한다. 현재 공개 APK는 기존 QA 서명과 동일하며 정식 키 전환·파일 교체·DB/env/일정 API 변경은 없다.
-- 사전 검증 — 실제 manifest 1.2.0+7/패키지 com.hspark.shiftmate·FE 호환2, 공개 HEAD200/no-store/정확한 MIME, 전체 GET 원본 byte 일치·SHA-256/단일 signer·65,577,782 bytes 확인.
-- 로컬 검증 — strict TypeScript build 및 정책 회귀 19/19 통과(실제 빌드7·최소2 응답 포함).
-- 다음 — 소스 설정·정본 회귀, 비공개 main 전체 회귀와 자동 CI, 양 환경 실제 정책 확인. 문제 시 APK 채널만 정상 NONE/0 또는 이전 최소값으로 완화한다.
-
+- 목적 — 사용자 요청으로 Stage/운영 세 채널 모두 최소 API 호환 번호2를 적용한다.
+- 변경·영향 — iOS/Play 기존 최소2 및 Store URL 유지. APK 채널 NONE/0→APK/최소2/최신호환2/공개 1.2.0 빌드7. 불변 소스 정본·정책 테스트·ADR-0064를 반영했다. v2 호환0/1 앱은 강제 업데이트 게이트, 2 이상은 허용된다. 이번 사용자가 승인한 공개 APK는 기존 QA signer 유지, 정식 키 전환·파일 교체·DB/env/일반 API 변경 없음.
+- 사전 검증 — manifest 1.2.0+7/com.hspark.shiftmate 및 FE 호환2; 공개 HEAD200/no-store/nosniff/MIME/정확한 파일명·전체 GET 65,577,782 bytes, 원본 byte-for-byte 일치, SHA-256 `0b20c41b918aca465d170631069278563647a278201224fb7f1d0d84d48e0f34`/단일 signer `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` 재대조.
+- 검증·배포 — strict build, 정책 19/19, 비공개 main 전체 229 pass/0 fail/19 skip. 자동 CI validate/build/deploy success, 2026-12-06 19:36:06 KST Stage→운영 전환 및 검증 성공. 상세 비공개 배포 식별자는 배포 저장소 기록을 따른다.
+- 외부 인수 — Stage·운영 IOS/ANDROID v1 200/최소2/기존 Store URL, APK v2 200/최소2/최신호환2/빌드7/공개 URL·크기/해시/서명 전부 정확히 일치, IOS+APK 400, no-store/request ID. 양 환경 liveness/readiness 200/cache=ready, Stage OpenAPI v2 유지.
+- 롤백/다음 — 문제 시 정상 v2 NONE/0 또는 이전 허용값으로 먼저 완화하고 차단 캐시를 해제한다. 이후 정식 서명·실제 사용자 데이터 보존 설치와 향후 최신 빌드의 별도 인수를 기록한다. 공개 develop 원격 push는 수행하지 않았다.
 
 ### [DONE] Android APK 채널 Stage·운영 배포
 
