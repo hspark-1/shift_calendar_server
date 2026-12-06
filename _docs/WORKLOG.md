@@ -4,14 +4,14 @@
 
 ## 2026-12-06
 
-### [TODO] 최신 Android APK 1.2.0(8) 등록 및 실제 develop→main 병합 배포
+### [DONE] 최신 Android APK 1.2.0(8) 등록 및 실제 develop→main 병합 배포
 
-- 목적 — 사용자 요청으로 공개된 APK 최신 빌드를 8로 올리고, 공개 develop을 비공개 main에 실제 merge한 뒤 Stage/운영에 배포한다.
-- 범위 — APK 실제 versionCode8·표시번호8·기존 최소/최신호환2 및 검증된 파일 메타데이터. 기존 iOS/Play 최소2 유지. develop 전체 병합의 기존 미배포 변경(그룹 초대 취소 개선)도 사전 영향/테스트/충돌 해결에 포함한다.
-- 사전 확인 — 공개 HTTPS HEAD/전체 GET 200, 65,577,782 bytes, 원본 byte-for-byte·SHA-256·단일 signer 일치, manifest 1.2.0+8/com.hspark.shiftmate 및 FE 표시8/호환2 증빙. 기존 QA signer 유지. DB/env/키 전환·파일 덮어쓰기 없음.
-- 로컬 검증 — strict TypeScript build 및 정책·그룹 회귀 30/30 통과.
-- 검증/롤백 — 정책 테스트, main 실제 merge 부모/ancestor 및 private 파일 보존·전체 회귀, 자동 CI·Stage/운영 실응답 확인. 문제 시 APK 채널 최소0/NONE으로 정상 완화 또는 이전 빌드7의 검증 설정/이미지 복원.
-
+- 목적 — 공개된 APK 최신 빌드를 8로 올리고, 사용자 요청대로 공개 develop 전체를 비공개 main에 실제 merge 후 Stage/운영에 배포한다.
+- 변경·영향 — 소스 `c896042`를 공개 develop에 push. 실제 APK versionName1.2.0/versionCode8/표시8/최소·최신호환2, 기존 iOS/Play 정책 유지. main merge 충돌 6개를 최신 제품 코드와 기존 비공개 기록을 보존하여 해결했고 두 부모 및 develop ancestor를 확인했다. 미배포 그룹 초대 취소 개선 `caecf12`도 정상 병합에 포함. private workflow/deploy/migration/package는 이전 main과 동일, DB/env/키/기존 APK 파일 교체 없음.
+- 사전 검증 — 공개 HEAD200/no-store/nosniff/MIME, 전체 GET 원본 byte-for-byte 65,577,782 bytes, SHA-256 `0507793ce44045a5b54e679cd97d5e8eb7e9596f2e6c1260c26dcb538a3bd554`, 단일 signer `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4`, manifest/FE 호환2·표시8 확인.
+- 테스트·배포 — strict build 및 관련 정책/그룹 30/30, 실제 main 전체 233 pass/0 fail/17 skip, 격리 PostgreSQL 그룹 통합 9/9(전용 컨테이너 정리). 자동 CI validate/build/deploy success, 2026-12-06 20:45:44 KST Stage→운영 성공. 비공개 실행 식별자와 병합 상세는 배포 저장소 기록을 따른다.
+- 외부 인수 — 양 환경 APK v2 200/최소2/최신호환2/version1.2.0/build8/display8/실제 전체 메타데이터 일치, IOS/ANDROID v1 최소2/기존 Store URL, IOS+APK400/no-store/request ID, liveness/readiness200/cache ready. Stage OpenAPI에서 APK 표시 번호 및 그룹 취소 초대 409 계약 반영 확인.
+- 롤백/다음 — 문제 시 기존 v2 endpoint 유지 및 최소0/NONE 정상 응답으로 먼저 완화하거나 검증 빌드7 정책/호환 이미지로 복원한다. 실제 사용자 기기 설치·데이터 유지 및 정식 서명 전환은 별도다. 그룹 초대 실계정·로그 모니터링 인수는 후속이다.
 
 ### [DONE] 공개 develop → 비공개 main 실제 병합 배포 원칙 재확인
 

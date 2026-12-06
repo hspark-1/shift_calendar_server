@@ -4,13 +4,13 @@
 
 기존 v2 APK의 `latest_build_number`는 Android 실제 versionCode 및 URL 파일명용으로 유지한다. 화면 표시 전용 `latest_release_build_number`는 선택 필드(1~2147483647)로 추가한다. APK에서 생략/null이면 응답에서 생략하고 FE는 내부 번호를 표시한다. NONE은 생략/null만 허용하며 정상 응답은 기존과 동일하다. 기존 v1 응답에 추가하지 않는다.
 
-예시(출시 아님): 1.3.0(1)의 내부 번호 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 사용자 승인 최신 공개8 정책은 실제 번호8/표시 번호8을 함께 제공하며 최소2를 유지한다(배포 대기). 표시 번호만으로 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
+예시(출시 아님): 1.3.0(1)의 내부 번호 9이면 `latest_version: "1.3.0"`, `latest_build_number: 9`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 사용자 승인 최신 공개8 정책은 실제 번호8/표시 번호8을 함께 제공하며 최소2를 유지한다(Stage/운영 배포 완료). 표시 번호만으로 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
 
 파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 2026-12-06 20:26 KST Stage·운영 배포를 완료했다. 당시 기존 빌드7 및 최소2 응답은 그대로였으며 Stage OpenAPI의 선택 필드 계약을 확인했다.
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**상태: Stage/운영 APK 채널은 활성화 상태(세 채널 최소2). 최신 공개 빌드8/표시8/최신호환2로 소스 갱신, 배포 대기.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+**상태: 2026-12-06 20:45 KST Stage/운영 최신 공개 빌드8/표시8/최신호환2 배포 완료. 세 채널 최소2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
 
 ### 공개 API 계약
 
@@ -26,7 +26,7 @@
 
 ### 공개 빌드8 최신 정책 (2026-12-06 사용자 승인)
 
-세 채널의 최소 API 호환 번호를 모두 2로 유지/설정한다. APK 직접 배포 채널의 최신 소스 정본은 다음과 같다(배포 후 실제 응답 검증). 호환0/1인 v2 게이트 앱은 강제 업데이트 화면으로 이동하고 호환2 이상은 허용한다. 호환2인 앱은 더 높은 빌드가 있을 때 설정에서 선택 업데이트를 확인한다. 기존 Store 및 iOS의 v1 응답은 변경하지 않는다.
+세 채널의 최소 API 호환 번호를 모두 2로 유지/설정한다. APK 직접 배포 채널의 최신 소스 정본 및 양 환경의 실제 검증 응답값은 다음과 같다. 호환0/1인 v2 게이트 앱은 강제 업데이트 화면으로 이동하고 호환2 이상은 허용한다. 호환2인 앱은 더 높은 빌드가 있을 때 설정에서 선택 업데이트를 확인한다. 기존 Store 및 iOS의 v1 응답은 변경하지 않는다.
 
 | 정책 항목 | 값 |
 |---|---|
