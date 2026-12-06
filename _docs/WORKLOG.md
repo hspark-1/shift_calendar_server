@@ -4,13 +4,13 @@
 
 ## 2026-12-06
 
-### [TODO] Android 선택 표시 빌드 번호 계약 커밋·푸시·Stage/운영 배포
+### [DONE] Android 선택 표시 빌드 번호 계약 커밋·푸시·Stage/운영 배포
 
-- 목적 — 사용자 요청으로 새 표시용 빌드 번호 계약과 관련 문서를 커밋하고 공개 develop에 반영한 뒤 비공개 main 자동 배포를 진행한다.
-- 범위 — 현재 수정된 서버 코드/테스트/문서 8파일. 실제 공개 빌드7·세 채널 최소2 및 DB/env/iOS/Play 유지. 기존 별도 그룹 변경은 이번 APK 배포 대상에서 제외한다.
-- 로컬 검증 — strict TypeScript build 및 정책 회귀 20/20 통과. 공개 develop에 예정된 변경 경로·자격증명 패턴 검사 완료.
-- 검증/다음 — 정책 회귀, 비공개 main 전체 회귀, 공개/비공개 원격 변경 범위 확인 및 배포 후 실제 정책/Swagger·readiness 확인. 롤백은 새 선택 필드 생략 또는 이전 검증 이미지로 복원한다.
-
+- 목적 — 사용자 요청으로 새 표시용 빌드 번호 계약과 관련 문서를 커밋·푸시하고 Stage 및 운영에 배포한다.
+- 변경·영향 — 서버 코드/테스트/문서 8파일, `latest_release_build_number` 선택 필드(생략/null fallback), 내부 versionCode·URL/서명 계약은 그대로. 공개 develop `4a1de67` fast-forward push; 비공개 main에는 이번 표시 번호 변경만 선별 반영. 별도 기존 그룹 변경은 이번 배포 제외. 공개 빌드7/세 채널 최소2·DB/env·iOS/Play 유지.
+- 검증·배포 — strict build, 정책 20/20, 비공개 main 전체 230 pass/0 fail/19 skip. 자동 CI validate/build/deploy 모두 success, 2026-12-06 20:25:59 KST Stage→운영 성공. 비공개 배포 식별자는 해당 저장소의 기록에서 관리한다.
+- 외부 인수 — 양 환경 실제 v1 IOS/ANDROID 최소2/기존 Store URL 및 APK v2 최소2/빌드7/기존 메타데이터 정확히 유지, IOS+APK 400 및 no-store/request ID 확인. liveness/readiness 200/cache=ready. Stage OpenAPI에서 APK 선택 번호/정수 범위/NONE null/v1 미추가를 확인했다. 기존 빌드7 설정은 선택 번호를 생략하므로 실제 응답도 동일하다.
+- 롤백/다음 — 선택 필드를 생략하면 기존 표시로 돌아가며 필요 시 이전 이미지로 복원한다. 실제 신규 APK 및 표시 번호 등록/실기기 설치는 별도 출시 인수에서 진행한다.
 
 ### [DONE] Android APK 표시용 빌드 번호 계약 분리
 

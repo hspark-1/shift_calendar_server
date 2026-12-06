@@ -3,7 +3,7 @@
 ## Android 내부 versionCode와 표시용 빌드 번호 분리 (2026-12-06)
 
 - Android direct schema 2 APK 정책의 선택 필드 `latest_release_build_number`는 화면 표시용이다. 양의 정수(1~2147483647), 생략/null이면 기존 versionCode로 표시; NONE은 생략/null만 허용한다. 기존 `latest_build_number`는 실제 versionCode로 계속 사용하며 URL/서명/설치 검증, 최소 API 호환 번호, iOS/Play v1은 유지한다.
-- 예: 1.3.0(1)의 내부 번호가 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL의 끝은 `ShiftMate-1.3.0-8-android.apk`다. 실제 공개7 정책과 운영 배포는 이 코드 변경으로 수정하지 않는다.
+- 예: 1.3.0(1)의 내부 번호가 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL의 끝은 `ShiftMate-1.3.0-8-android.apk`다. 실제 공개7 정책과 최소2는 변경하지 않고 2026-12-06 20:26 KST Stage·운영에 선택 필드 계약을 배포했다.
 - [서버 버전 정책](APP_VERSION_POLICY.md#android-versioncode와-표시용-번호-분리) · [FE 출시 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리) · ADR-0065.
 
 ## Android 직접 배포 APK 업데이트 계약 (2026-12-06)

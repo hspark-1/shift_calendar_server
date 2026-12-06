@@ -6,7 +6,7 @@
 
 예시(출시 아님): 1.3.0(1)의 내부 번호 8이면 `latest_version: "1.3.0"`, `latest_build_number: 8`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-8-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 공개7 설정은 유지하며 표시 번호만 변경해 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
 
-파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 현재 코드는 로컬 개발 변경분이며 운영 배포를 의미하지 않는다.
+파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 2026-12-06 20:26 KST Stage·운영 배포를 완료했다. 기존 빌드7 및 최소2 응답은 그대로이며 Stage OpenAPI의 선택 필드 계약을 확인했다.
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
