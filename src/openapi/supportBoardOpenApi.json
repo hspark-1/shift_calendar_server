@@ -10,7 +10,7 @@
       "get": {
         "tags": ["Support board"],
         "summary": "게시판 기본 이용규칙",
-        "description": "동의 화면에서 열 수 있는 로그인 없는 한국어 HTML 문서입니다.",
+        "description": "기존 앱 링크와 롤백을 위해 유지하는 로그인 없는 한국어 HTML 문서입니다. 기본 안내 URL은 www 호스트의 정적 페이지입니다.",
         "security": [],
         "responses": {
           "200": {
@@ -28,7 +28,7 @@
           "Support board"
         ],
         "summary": "익명 고객 지원 기능 상태",
-        "description": "OFF에서는 terms가 null입니다. OPEN에서 외부 약관 설정이 공란이면 API 호스트의 기본 이용규칙 버전과 URL을 제공합니다. 로그인과 가입 프로필 완료가 필요합니다.",
+        "description": "OFF에서는 terms가 null입니다. OPEN에서 외부 약관 설정이 공란이면 builtin-v1 및 https://www.shiftmate.co.kr/support-board-terms를 제공합니다. 로그인과 가입 프로필 완료가 필요합니다.",
         "responses": {
           "200": {
             "description": "성공 (Cache-Control: private, no-store)",

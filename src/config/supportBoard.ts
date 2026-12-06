@@ -1,7 +1,6 @@
-import { default_support_terms_route, default_support_terms_version } from "./defaultSupportBoardTerms";
+import { default_support_terms_url, default_support_terms_version } from "./defaultSupportBoardTerms";
 import {
   EnvironmentValidationError, getPositiveIntegerEnvironmentVariable,
-  getRequiredEnvironmentVariable, validateProfileImageApiEnvironment,
 } from "./environment";
 
 export type SupportBoardMode = "OFF" | "READ_ONLY" | "OPEN";
@@ -18,11 +17,9 @@ export function getSupportTerms(): { version: string; url: string } | null {
   const url = process.env.SUPPORT_BOARD_TERMS_URL?.trim();
   if (!version && !url) {
     if (getSupportBoardMode() !== "OPEN") return null;
-    const api_origin = getRequiredEnvironmentVariable("PROFILE_IMAGE_API_BASE_URL");
-    validateProfileImageApiEnvironment();
     return {
       version: default_support_terms_version,
-      url: new URL(`/api/v1${default_support_terms_route}`, api_origin).href,
+      url: default_support_terms_url,
     };
   }
   if (!version || !support_terms_version_pattern.test(version)) {

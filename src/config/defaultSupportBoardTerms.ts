@@ -1,4 +1,6 @@
 export const default_support_terms_version = "builtin-v1";
+// Public static document. Keep the original API route available for compatibility and rollback.
+export const default_support_terms_url = "https://www.shiftmate.co.kr/support-board-terms";
 export const default_support_terms_route = "/support-board/terms";
 
 // Update the version whenever the terms text changes so users can review it again.

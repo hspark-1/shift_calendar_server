@@ -9,7 +9,7 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
   → Controller → Service → Sequelize (바인딩된 SQL) → PostgreSQL
 ```
 
-- `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 기존 `PROFILE_IMAGE_API_BASE_URL`을 사용해 기본 이용규칙의 절대 HTTPS 주소와 내장 버전 `builtin-v1`을 제공한다. `GET /api/v1/support-board/terms`에서 로그인 없이 기본 이용규칙을 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
+- `GET /capabilities`는 모드와 약관의 `{version, url, accepted}` 또는 `null`을 제공한다. `OPEN`에서 외부 약관 설정을 둘 다 비우면 `https://www.shiftmate.co.kr/support-board-terms`와 기존 버전 `builtin-v1`을 제공한다(2026-12-07 공개 정적 페이지 검증, 서버 배포 준비). `GET /api/v1/support-board/terms`의 내장 HTML은 기존 링크 호환·롤백을 위해 로그인 없이 계속 읽을 수 있다. 앱은 첫 작성 전에 현재 버전의 동의를 받는다.
 - 게시글 분류는 `BUG_REPORT`, `USAGE_QUESTION`, `FEATURE_REQUEST`, `OTHER`다. `OTHER`는 문의 작성, 공개·내 문의 목록 필터와 목록·상세 응답에서 사용한다.
 - 조회 기본 페이지는 20건, 최대 50건이다. 커서는 정렬의 PostgreSQL 마이크로초와 UUID를 담고 조회 범위·분류를 확인한다.
 - `POST /posts`와 `POST /posts/:post_id/replies`는 UUID 형식 `Idempotency-Key`가 필요하다. 최초 응답과 요청 해시는 24시간 영수증에서 복구한다. 새 요청은 계정을 잠근 뒤 약관·쓰기 제한과 요청의 상태를 확인하고 카운터, 데이터, 영수증을 같이 커밋한다. 작성 요청은 계정당 UTC 정시부터 한 시간 단위로 새 문의 10건, 추가 설명 100건을 각각 계산한다. 실패하여 롤백되거나 영수증을 재사용하면 횟수가 늘지 않는다. 한도를 넘으면 429와 다음 구간까지의 `Retry-After`를 반환한다.
@@ -23,7 +23,7 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 | 설정 | 기본값 | 적용 기준 |
 | --- | --- | --- |
 | `SUPPORT_BOARD_MODE` | `OFF` | `OFF`는 인증된 기능 확인을 제공한다. `READ_ONLY`는 조회·신고·차단·작성자 철회를 허용한다. `OPEN`은 새 문의·추가 설명·공개 승인·공식 답변을 활성화한다. 긴급 운용 숨김은 모든 모드에서 가능하다. |
-| `SUPPORT_BOARD_TERMS_VERSION`, `SUPPORT_BOARD_TERMS_URL` | 공란 | 둘 다 공란이면 `OPEN`에서 서버 내장 이용규칙이 적용된다. 외부 문서를 사용하려면 버전과 HTTPS 주소를 같이 설정한다. |
+| `SUPPORT_BOARD_TERMS_VERSION`, `SUPPORT_BOARD_TERMS_URL` | 공란 | 둘 다 공란이면 `OPEN`에서 기본 `builtin-v1`과 www 정적 URL이 적용된다. 명시적 override(외부 문서/이전 API 링크)는 버전과 HTTPS 주소를 같이 설정한다. |
 | `SUPPORT_BOARD_POST_LIMIT_PER_HOUR`, `SUPPORT_BOARD_REPLY_LIMIT_PER_HOUR` | `10`, `100` | 계정·동작별 시간당 한도다. |
 | `SUPPORT_BOARD_REPORT_LIMIT_PER_HOUR`, `SUPPORT_BOARD_READ_LIMIT_PER_HOUR` | `30`, `1200` | 신고·조회는 독립된 카운터다. |
 | `SUPPORT_BOARD_FILTER_TERMS` | 공란 | Stage에서 운영자가 확인한 쉼표 구분 공개 제한 용어를 적용한다. |
@@ -31,7 +31,7 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 
 ## 앱에서 게시판 운영
 
-등록한 계정으로 평소처럼 로그인한 뒤 설정 → 고객 지원 → 게시판 관리로 들어간다. 서버는 로그인 토큰의 사용자 UUID를 `public.support_board_operators.operator_user_id`와 대조한다. 사용자가 활성 상태이고 등록 행의 `enabled`가 참이면 접근할 수 있다. 기존 UUID 등록 행을 사용하고 앱은 기존 API 접속 설정으로 동작한다.
+등록한 계정으로 평소처럼 로그인한 뒤 설정 → 문의 게시판 → 게시판 관리로 들어간다. 서버는 로그인 토큰의 사용자 UUID를 `public.support_board_operators.operator_user_id`와 대조한다. 사용자가 활성 상태이고 등록 행의 `enabled`가 참이면 접근할 수 있다. 기존 UUID 등록 행을 사용하고 앱은 기존 API 접속 설정으로 동작한다.
 
 아래 경로는 `/api/v1/support-board` 기준이다. 모든 관리 요청은 JWT·활성 계정·가입 프로필·게시판 운영 등록을 확인한다. `/admin/access`는 로그인한 일반 계정에도 자기 권한을 boolean으로 돌려준다. 관리 응답은 `private, no-store`이며 운영자·작성자의 식별값은 응답에서 제외한다.
 
@@ -91,7 +91,8 @@ prune
 | [운영자 계정 마이그레이션](../migrations/add_support_board_operator_accounts.sql) | 운영자 UUID FK·고유 제약과 작성자 행 잠금 함수를 추가한다. 기존 게시판 스키마와 DB 소유 권한이 필요하다. 새 운영 CLI를 실행하기 전에 적용한다. |
 | [운영자 등록 SQL](../migrations/register_support_board_operator.sql) | 활성 앱 UUID 한 개를 실제 OS 사용자·전용 DB 로그인에 연결하고 게시판 검토 권한을 부여한다. 운영자 계정 마이그레이션과 기존 전용 `LOGIN` 역할이 필요하다. 상단 세 값을 바꿔 DBA로 실행한다. |
 | [설정](../src/config/supportBoard.ts), [.env 예시](../.env.example) | 모드, 약관, DB 시간 한도의 검증과 기본값을 정의한다. 로컬 인수에서 `SUPPORT_BOARD_MODE=OPEN`을 사용한다. |
-| [기본 이용규칙](../src/config/defaultSupportBoardTerms.ts) | 서버 이미지에 포함되는 한국어 HTML과 버전·경로를 정의한다. 기본 문구가 바뀌면 버전을 함께 갱신한다. 예를 들어 `GET /api/v1/support-board/terms`로 열람한다. |
+| [기본 이용규칙](../src/config/defaultSupportBoardTerms.ts) | www 공개 URL, 내장 버전 및 호환 한국어 HTML·API 경로를 정의한다. 기본 문구가 바뀌면 [정적 HTML](../../shift_calendar/_docs/app_store_web/support-board-terms.html)과 내장 HTML·동의 버전을 함께 갱신한다. 예를 들어 이전 경로 `GET /api/v1/support-board/terms`로도 열람한다. |
+| [URL 설정 테스트](../test/supportBoardConfig.test.cjs) | 빌드된 supportBoard 설정, Node test/assert에 의존한다. `npm run build && node --test test/supportBoardConfig.test.cjs`로 기본 www URL·API origin 독립·override·기존 모드 및 검증을 DB 없이 확인한다. |
 | [라우터](../src/routes/supportBoardRoutes.ts), [컨트롤러](../src/controllers/supportBoardController.ts) | JWT·프로필 게이트에 이어 입력과 HTTP 응답을 처리한다. Flutter가 `GET /posts?scope=mine`으로 문의를 조회한다. |
 | [업무 서비스](../src/services/supportBoardService.ts), [DB 접근](../src/services/supportBoardStore.ts), [정책](../src/services/supportBoardPolicy.ts) | Sequelize 트랜잭션, DB 열람 조건, 페이지·시간 한도·공개 내용·오류를 구현한다. 예를 들어 계정 잠금 안에서 요청 영수증을 확인하고 문의를 생성한다. |
 | [운영 서비스](../src/services/supportBoardOperationsService.ts), [CLI](../src/scripts/supportBoardOps.ts) | 운영자 권한 확인과 검토·신고·감사·만료 정리를 처리한다. 예를 들어 `queue`로 대기열을 조회한다. |
@@ -110,6 +111,8 @@ docker stop shiftmate-support-board-pg16
 ```
 
 ## 배포와 롤백
+
+2026-12-06 주소 이전: [FE 웹 배포 가이드](../../shift_calendar/_docs/app_store_web/DEPLOY_GUIDE.md#2026-12-06-문의-게시판-이용-규칙-신규-정적-페이지-배포-준비)의 HTML을 www에 배치하고 외부 GET200·SHA-256 및 기존 페이지 회귀를 확인한 뒤 서버를 Stage → 운영 순으로 배포한다. 활성 계정의 capabilities에서 `builtin-v1` 및 새 URL·기존 동의 `accepted: true`를 확인한다. 외부 설정이 이미 명시되어 있으면 같은 내용/버전인지 확인하고 두 설정을 함께 전환한다. 운영 문제 시 `SUPPORT_BOARD_TERMS_VERSION=builtin-v1`과 해당 환경의 기존 API HTML HTTPS 주소를 `SUPPORT_BOARD_TERMS_URL`에 지정해 먼저 링크만 복구한다. 기본 API origin과 프로필 이미지 설정, 게시판 모드·DB는 변경하지 않는다. 구 앱이 서버 URL을 읽으므로 FE 재빌드는 필요하지 않다.
 
 로컬과 Stage에서 증분 적용, 구 서버·탈퇴 워커 호환, 운영자 권한, 약관 동의, 두 사용자와 운영자의 공개·비공개 범위, 동시 작성과 탈퇴를 검증한다. 게시판을 처음 적용하는 DB에는 백업과 대상 DB를 확인한 뒤 `add_support_board.sql`, `add_support_board_other_category.sql`, `add_support_board_operator_accounts.sql` 순서로 실행하고 `OFF` 상태로 새 서버를 배포한다. 공개 게시물 보존 방식과 본문 내 개인정보 처리 기준은 출시 단계에서 스토어 계정 삭제 안내와 대조한다. [Apple 계정 삭제 안내](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/) · [Google Play 사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=ko)
 

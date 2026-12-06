@@ -83,6 +83,8 @@
 - **결과/영향(좋은 점/트레이드오프)** 새 읽기 전용 HTML 경로는 인증 없이 열 수 있다. 기존 PostgreSQL 약관 동의 기록을 사용한다. 기본 이용규칙을 개정하면 코드의 버전과 문구를 함께 갱신한다. [기본 이용규칙 파일](../src/config/defaultSupportBoardTerms.ts) · [Google Play 사용자 생성 콘텐츠 정책](https://support.google.com/googleplay/android-developer/answer/9876937?hl=ko)
 - **추후 과제(언제 다시 평가)** Stage에서 공개 API 주소를 앱 브라우저로 열어 이용규칙 표시와 첫 작성 동의를 확인한다.
 
+- **후속 변경(2026-12-06)** 이용 규칙은 개인정보처리방침·고객지원과 동일한 www 호스트의 정적 페이지를 기본 URL로 사용한다. 본문·기존 동의 버전 `builtin-v1`을 보존하고 기존 API HTML과 명시적 외부 URL override를 유지한다. 먼저 정적 문서 GET200과 내용 일치를 확인한 뒤 서버를 변경한다. [웹 전달·롤백](../../shift_calendar/_docs/app_store_web/DEPLOY_GUIDE.md#2026-12-06-문의-게시판-이용-규칙-신규-정적-페이지-배포-준비).
+
 ## ADR-0057: 게시판 데이터는 PostgreSQL에 저장하고 탈퇴 시 작성자 연결을 제거한다
 
 - **배경(문제)** 익명 문의의 게시·답변·신고·차단은 계정과 연결되며 탈퇴 뒤에도 공유된 해결 내용이 필요하다.

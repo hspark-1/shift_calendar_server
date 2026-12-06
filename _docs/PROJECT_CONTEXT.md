@@ -21,7 +21,7 @@
 
 - `/api/v1/support-board`는 활성 로그인·가입 프로필 뒤에서 비공개 문의, 검토 후 공개, 공식 답변, 신고·차단을 제공한다. 기존 PostgreSQL의 계정·동작별 시간당 새 문의 10건, 추가 설명 100건을 별도로 적용한다.
 - 계정 탈퇴 시 게시글의 작성자 FK를 `NULL`로 바꾸고 공개 글과 공개 답변은 익명으로 보존한다. 비공개 범위는 계속 적용한다. 기본 모드는 `OFF`다. [API·파일 역할·로컬 검증·운영 가이드](SUPPORT_BOARD_SERVER_GUIDE.md)
-- `OPEN`에서 게시판 약관 버전과 URL 설정이 모두 비어 있으면 기존 공개 API origin에서 기본 이용규칙을 제공한다. 앱은 같은 약관 응답 구조로 첫 작성 전 동의를 받는다. [게시판 설정](SUPPORT_BOARD_SERVER_GUIDE.md#설정과-환경)
+- `OPEN`에서 게시판 약관 버전과 URL 설정이 모두 비어 있으면 `builtin-v1`과 `https://www.shiftmate.co.kr/support-board-terms`를 제공한다(2026-12-07 공개 정적 페이지 검증, 서버 배포 준비). 기존 `GET /api/v1/support-board/terms`는 호환·롤백용으로 유지하고 두 환경변수의 명시적 override를 보존한다. 앱은 기존 응답 구조로 첫 작성 전 동의를 받으며 주소만 변경하므로 기존 동의 기록은 유효하다. [정적 HTML·배포 순서](../../shift_calendar/_docs/app_store_web/DEPLOY_GUIDE.md#2026-12-06-문의-게시판-이용-규칙-신규-정적-페이지-배포-준비). [게시판 설정](SUPPORT_BOARD_SERVER_GUIDE.md#설정과-환경)
 - **Behavior change** 게시글 작성·조회·응답에 `OTHER`가 추가된다. 게시판이 기존에 설치된 DB에는 카테고리 CHECK 확장 SQL을 먼저 적용한다. [배포 순서와 롤백](SUPPORT_BOARD_SERVER_GUIDE.md#배포와-롤백)
 - 운영 CLI는 등록된 OS 사용자명과 DB 로그인 역할을 확인한다. UUID로 등록한 운영자는 활성 앱 계정이어야 하며 계정 삭제 시 등록이 정리된다. 등록 SQL은 전용 역할에 게시판 검토·답변 권한을 부여한다. [운영자 등록](SUPPORT_BOARD_SERVER_GUIDE.md#운영-cli)
 - 앱은 `/api/v1/support-board/admin/access`에서 활성 운영자 등록을 확인한다. 관리 API마다 JWT의 UUID를 다시 확인하고, 목록·상세와 OPEN 모드의 공개 승인·공식 답변을 제공한다. 다른 기능의 인증과 권한은 기존 흐름을 따른다. [앱에서 게시판 운영](SUPPORT_BOARD_SERVER_GUIDE.md#앱에서-게시판-운영)

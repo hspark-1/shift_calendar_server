@@ -239,10 +239,10 @@ test("게시판 약관 환경변수 없이 기본 이용규칙에 동의하고 �
   assert.equal(capability.status, 200);
   assert.deepEqual(capability.data.terms, {
     version: "builtin-v1",
-    url: "https://stage-api.example.test/api/v1/support-board/terms",
+    url: "https://www.shiftmate.co.kr/support-board-terms",
     accepted: false,
   });
-  const page = await fetch(`${base}${new URL(capability.data.terms.url).pathname}`, { redirect: "error" });
+  const page = await fetch(`${base}/api/v1/support-board/terms`, { redirect: "error" });
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type"), /^text\/html; charset=utf-8$/i);
   assert.equal(page.headers.get("cache-control"), "private, no-store");
@@ -254,6 +254,16 @@ test("게시판 약관 환경변수 없이 기본 이용규칙에 동의하고 �
   });
   assert.equal(accepted.status, 200);
   assert.equal((await api(user_id, "/capabilities")).data.terms.accepted, true);
+  // A URL-only override must not invalidate the same accepted terms version.
+  process.env.SUPPORT_BOARD_TERMS_VERSION = "builtin-v1";
+  process.env.SUPPORT_BOARD_TERMS_URL = "https://stage-api.example.test/api/v1/support-board/terms";
+  assert.deepEqual((await api(user_id, "/capabilities")).data.terms, {
+    version: "builtin-v1",
+    url: "https://stage-api.example.test/api/v1/support-board/terms",
+    accepted: true,
+  });
+  delete process.env.SUPPORT_BOARD_TERMS_URL;
+  delete process.env.SUPPORT_BOARD_TERMS_VERSION;
   const created = await post(user_id, "기본 이용규칙을 적용한 문의");
   assert.equal(created.status, 201);
   assert.equal((await addReply(user_id, created.data.post_id)).status, 201);

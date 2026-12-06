@@ -2,6 +2,15 @@
 
 # 작업 일지
 
+## 2026-12-07
+
+### [IN_PROGRESS] 문의 게시판 이용 규칙 www URL 전환 Stage·운영 배포
+
+- 목적 — 기존 iOS 1.2.0(2) 앱과 호환되는 이용 규칙 링크 전환을 완료한다. 푸시 설정은 이전 배포에서 이미 양 환경 적용 완료.
+- 변경·영향 — 기존 로컬 수정의 기본 www URL, 내장 HTML·동의 버전 및 명시적 override 보존 계약을 커밋하고 배포한다. 변경될 DB/env는 없다.
+- 검증 — 공개 정적 페이지 GET200 및 정본 byte-for-byte/SHA-256 일치, 기존 양 환경 API 이용 규칙 본문 일치, 개인정보·고객지원 GET200. 이전 앱 소스에서 HTTPS URI 검증 및 서버 응답 URL을 직접 브라우저로 여는 흐름 확인. 실제 양 환경 모드 OPEN·명시적 override 없음, TypeScript build·설정 테스트 3/3·일회성 격리 PostgreSQL 16 게시판 통합 테스트 9/9 성공. 새 URL, 기존 내장 HTML 경로, 동의 버전·accepted 유지 및 문의 작성 회귀를 확인했다. main 병합 후 배포 검증 진행 중.
+- 롤백/다음 — 필요 시 기존 API 이용 규칙 URL을 동일 버전 override하거나 기존 서버 이미지로 복구. 양 환경 API 및 worker health·capabilities 계약 확인 후 기록.
+
 ## 2026-12-06
 
 ### [DONE] 계정 전체 푸시 수신 설정 Stage·운영 배포
@@ -18,6 +27,14 @@
 - 파일 — [증분 migration](../migrations/add_user_push_preferences.sql), final_schema.sql/schema.drawio, `src/models/{UserPushPreference,PushJob,index}.ts`, `src/services/{pushPreferenceService,notificationService}.ts`, `src/routes/{pushPreferenceRoutes,index}.ts`, `src/controllers/pushPreferenceController.ts`, `src/index.ts`, `src/workers/pushWorker.ts`, [OpenAPI fragment](../src/openapi/pushPreferenceOpenApi.json) 및 합성, 푸시 테스트·fixture, PROJECT_CONTEXT·DECISIONS·[서버 가이드](PUSH_NOTIFICATION_GUIDE.md#계정-단위-전체-푸시-수신-설정). 신규 파일 역할/의존성/사용 예는 가이드에 기록했다.
 - 검증 — strict TypeScript build, 푸시 단위/정적 6/6, 일회성 격리 PostgreSQL 16 푸시 통합 18/18(기존 job rev0·재실행·최종 DDL, 실제 HTTP auth/profile/탈퇴/validation/503/no-store, 6종 알림·다기기·OS 권한, OFF provider 호출 0 및 ON 이전 작업 미발송, 실제 친구/그룹/탈퇴 purge, 동시 PUT 및 지연 commit/lease/최종 gate), 그룹 통합 9/9, 지원 게시판 통합 9/9. `npm test` 173 pass/3 fail/19 skip(기존 Apple 공개 브랜치의 운영 전용 파일 부재 2건과 Portal 문구 기대값 1건). 별도 탈퇴 감사 통합의 기존 오류 메시지 assertion 1건 실패(`SocialLoginError.code`는 일치, 기존 assertion은 message 문자열을 검사). 해당 기존 경로와 테스트는 이번 변경 범위 밖이며 HEAD와 동일함을 확인했다. 푸시 구현 자체의 신규 실패 0. `git diff --check` 및 도면 XML 검증.
 - 롤백/다음 — Stage/운영 백업 후 증분 migration → producer/worker 모두 신버전 전환(혼합 버전 시 enqueue/worker 중지) → Stage 실제 GET/PUT·기기 인수 → 운영 전환 및 프론트 UI 활성화 순서. 롤백 중에도 설정·revision을 보존하고 구 worker가 설정을 무시하지 않게 발송을 정지한다. 이번에는 전용 격리 DB만 변경했고 Stage/운영 DDL·배포·실제 FCM/APNs·실기기 인수는 미수행이다. 기존 문의 게시판 미커밋 변경을 보존했다.
+
+### [DONE] 문의 게시판 이용 규칙 www 호스트 이전 (소스 및 배포 준비)
+
+- 목적 — 이용 규칙을 개인정보처리방침·고객지원과 동일한 www 호스트로 안내한다.
+- 변경·영향 — `OPEN`의 기본 URL을 `https://www.shiftmate.co.kr/support-board-terms`로 변경했다. 이미지 API origin 의존성만 제거하고 기존 `builtin-v1` 규칙 본문·동의, 명시적 환경변수 override, 기존 API HTML 경로, 모드·API 인증/DB·운영 설정은 보존한다.
+- 파일 — `src/config/{defaultSupportBoardTerms,supportBoard}.ts`, `.env.example`, `src/openapi/supportBoardOpenApi.json`, `test/supportBoardConfig.test.cjs`(역할/사용 예는 [서버 가이드](SUPPORT_BOARD_SERVER_GUIDE.md#파일과-사용-예)), `test/supportBoardIntegration.test.cjs`, PROJECT_CONTEXT·DECISIONS. [FE 정적 HTML](../../shift_calendar/_docs/app_store_web/support-board-terms.html).
+- 검증 — TypeScript build 성공·설정 테스트 3/3·전용 임시 PostgreSQL 16 통합 테스트 9/9(컨테이너 정리), 기존 내장 HTML GET200/동의 버전 동일 URL 변경 후 accepted true·문의/추가 설명 확인. FE 위젯 16/16·정적 분석0. 공개 현재 API HTML은 소스와 byte 단위 일치, www 신규 경로는 아직 404(기존 고객지원·개인정보200). 신규 HTML 본문 동일·모바일/큰 글씨 QA 완료.
+- 롤백/다음 — 서버 배포 전 [정적 HTML 배포 가이드](../../shift_calendar/_docs/app_store_web/DEPLOY_GUIDE.md#2026-12-06-문의-게시판-이용-규칙-신규-정적-페이지-배포-준비)에 따라 공개 파일부터 검증한다. 이후 서버 링크 전환; 기존 API URL을 같은 버전으로 override하거나 변경 소스를 원복하여 링크를 복구한다. 운영·배포/푸시/DB 데이터 변경 없음.
 
 ### [DONE] 최신 Android APK 1.2.0(8) 등록 및 실제 develop→main 병합 배포
 
