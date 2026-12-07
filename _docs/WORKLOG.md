@@ -2,6 +2,16 @@
 
 # 작업 일지
 
+## 2026-12-08
+
+### [TODO] Android 직접 배포 APK 1.3.1 내부 빌드10 등록 및 Stage·운영 배포
+
+- 목적 — 사용자가 신규 APK를 앱에서 내려받을 수 있도록 최신 APK 정책을 갱신한다.
+- 변경·영향 — Android direct 최신 versionName1.3.1/versionCode10/표시1 및 공개 APK 메타데이터만 교체한다. iOS/Play, API 최소/최신 호환 번호, DB/env, 기존 파일은 유지한다.
+- 사전 검증 — 공식 HTTPS HEAD 200·전체 GET 원본과 byte-for-byte 일치, 크기 65,954,710 bytes, SHA-256 및 단일 v2 signer, manifest와 ZIP CRC 확인 완료.
+- 테스트/배포 — strict TypeScript build 및 정책 회귀 20/20 통과. 배포 전 양 환경 APK9 및 cache ready 확인. private main 전체 회귀·실제 develop→main merge·CI 및 Stage/운영 실응답 확인 예정.
+- 롤백 — 정상 v2 정책을 유지하고 검증된 이전 APK9 정책으로 복귀한다.
+
 ## 2026-12-07
 
 ### [DONE] iOS·Android 직접 배포 1.3.0(1) 최소 호환3 적용 및 배포

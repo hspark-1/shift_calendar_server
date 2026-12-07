@@ -1,5 +1,23 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## Android 직접 배포 APK 1.3.1 (내부 빌드10) (2026-12-08)
+
+사용자 요청에 따라 최신 APK를 갱신한다. 공식 URL의 HEAD200 및 전체 GET 파일을 로컬 APK와 바이트 단위 대조하고 ZIP CRC, manifest, 단일 v2 서명을 재검증했다. 실제 versionCode10과 표시 번호1은 기존 계약대로 분리한다. 기존 API 호환 번호 및 iOS/Play 정책은 유지한다.
+
+| 채널/항목 | 값 |
+|---|---|
+| iOS 최소 | 3 |
+| Android Store(v1) 최소 | 2 |
+| Android direct 최소/최신 호환 | 3 / 3 |
+| APK 버전 / 내부 번호 / 표시 번호 | 1.3.1 / 10 / 1 |
+| APK URL | `https://www.shiftmate.co.kr/download/ShiftMate-1.3.1-10-android.apk` |
+| APK 크기 | 65954710 |
+| APK SHA-256 | `087bf2750a99d8387bad7422db2624f863fe585d9dfc33f1363340b7b406dcc3` |
+| APK 패키지 | `com.hspark.shiftmate` |
+| APK signer SHA-256 | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
+
+기존 호환3의 빌드9 앱은 계속 이용할 수 있고 설정에서 상위 versionCode10 업데이트를 확인할 수 있다. DB/env/계약 변경 없음. 문제 시 기존 v2 APK9 정책으로 복구하고 필요 시 최소값을 완화한다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.3.1.md) · [배포 상태](WORKLOG.md).
+
 ## 1.3.0(1) 최소 호환3 (2026-12-07)
 
 사용자 요청에 따라 한국 App Store 1.3.0 공개(lookup 캐시 무효화 재조회), Android 공식 APK 전체 GET·원본 일치·manifest/단일 signer 검증을 확인하고 iOS와 직접 APK의 최소값을3으로 인상한다. Play Store는 이번 출시 대상이 아니고 제공이 확인되지 않아 최소2를 유지한다. **2026-12-07 19:14 KST Stage·운영 배포 완료**: 세 채널 실제 정책 200/no-store/request ID, APK 전체 출시 메타데이터와 health/readiness/cache ready를 검증했다.
@@ -28,7 +46,7 @@
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**당시 상태: 2026-12-06 20:45 KST Stage/운영 최신 공개 빌드8/표시8/최신호환2 배포 완료. 세 채널 최소2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 이후 최신 정책은 문서 상단 1.3.0(1) 절을 우선한다.
+**당시 상태: 2026-12-06 20:45 KST Stage/운영 최신 공개 빌드8/표시8/최신호환2 배포 완료. 세 채널 최소2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 이후 최신 정책은 문서 상단 최신 출시 절을 우선한다.
 
 ### 공개 API 계약
 

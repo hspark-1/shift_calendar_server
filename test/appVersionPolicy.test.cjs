@@ -12,17 +12,17 @@ const { requestContextMiddleware } = require("../dist/middlewares/requestContext
 
 const original_policies = policy_config.app_version_policies;
 const original_apk_policy = policy_config.android_apk_version_policy;
-// 2026-12-07 공개 파일 전체 GET/서명 검사로 확정한 정책.
+// 2026-12-08 공개 파일 전체 GET/서명 검사로 확정한 정책.
 const released_apk_settings = Object.freeze({
   minimum_compatibility_version: 3,
   latest_compatibility_version: 3,
-  latest_version: "1.3.0",
-  latest_build_number: 9,
+  latest_version: "1.3.1",
+  latest_build_number: 10,
   latest_release_build_number: 1,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk",
-  apk_size_bytes: 65594098,
-  apk_sha256: "728492a7d42f2d76c56844251100c77eabd92d7ec7b6efac995cbf775f2cbb8f",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.1-10-android.apk",
+  apk_size_bytes: 65954710,
+  apk_sha256: "087bf2750a99d8387bad7422db2624f863fe585d9dfc33f1363340b7b406dcc3",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
@@ -363,7 +363,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응
   }
 });
 
-test("Android 직접 배포 정본은 공개 빌드9·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 공개 빌드10·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
