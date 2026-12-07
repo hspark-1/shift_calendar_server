@@ -2,7 +2,7 @@
 
 ## Android 직접 배포 APK 1.3.1 (내부 빌드10) (2026-12-08)
 
-사용자 요청에 따라 최신 APK를 갱신한다. 공식 URL의 HEAD200 및 전체 GET 파일을 로컬 APK와 바이트 단위 대조하고 ZIP CRC, manifest, 단일 v2 서명을 재검증했다. 실제 versionCode10과 표시 번호1은 기존 계약대로 분리한다. 기존 API 호환 번호 및 iOS/Play 정책은 유지한다.
+사용자 요청에 따라 최신 APK를 갱신한다. 공식 URL의 HEAD200 및 전체 GET 파일을 로컬 APK와 바이트 단위 대조하고 ZIP CRC, manifest, 단일 v2 서명을 재검증했다. 실제 versionCode10과 표시 번호1은 기존 계약대로 분리한다. 기존 API 호환 번호 및 iOS/Play 정책은 유지한다. **2026-12-08 02:44:50 KST Stage·운영 배포 완료**. 양 환경의 실제 정책 응답과 전체 APK 메타데이터/health/readiness/cache ready를 검증했다.
 
 | 채널/항목 | 값 |
 |---|---|

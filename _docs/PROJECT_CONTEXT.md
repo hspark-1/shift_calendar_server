@@ -3,7 +3,7 @@
 ## Android 직접 배포 APK 1.3.1 (내부 빌드10) (2026-12-08)
 
 - 공개 APK 전체 GET·로컬 원본과 바이트 단위 일치·manifest versionName1.3.1/versionCode10 및 기존 단일 서명을 검증했다. direct 최신 정책은 1.3.1/내부10/표시1/최신호환3으로 갱신한다. iOS/direct 최소3 및 Play 최소2를 유지하며 기존 호환3 앱은 선택 업데이트만 제공한다.
-- 기존 schema 2, DB/env, API/스토어 정책 및 이전 APK 파일 변경 없음. [정책](APP_VERSION_POLICY.md#android-직접-배포-apk-131-내부-빌드10-2026-12-08) · [FE 출시 기록](../../shift_calendar/_docs/releases/1.3.1.md). 최신 배포 상태는 WORKLOG를 참조한다.
+- 기존 schema 2, DB/env, API/스토어 정책 및 이전 APK 파일 변경 없음. [정책](APP_VERSION_POLICY.md#android-직접-배포-apk-131-내부-빌드10-2026-12-08) · [FE 출시 기록](../../shift_calendar/_docs/releases/1.3.1.md). 2026-12-08 02:44:50 KST Stage·운영 배포 완료, 두 환경의 세 채널 정책 및 health/readiness/cache ready 검증. [작업 기록](WORKLOG.md). ADR-0065/0067 유지.
 
 ## 1.3.0(1) 최소 API 호환 정책 (2026-12-07)
 

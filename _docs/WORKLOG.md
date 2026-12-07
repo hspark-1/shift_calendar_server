@@ -4,12 +4,14 @@
 
 ## 2026-12-08
 
-### [TODO] Android 직접 배포 APK 1.3.1 내부 빌드10 등록 및 Stage·운영 배포
+### [DONE] Android 직접 배포 APK 1.3.1 내부 빌드10 등록 및 Stage·운영 배포
 
 - 목적 — 사용자가 신규 APK를 앱에서 내려받을 수 있도록 최신 APK 정책을 갱신한다.
 - 변경·영향 — Android direct 최신 versionName1.3.1/versionCode10/표시1 및 공개 APK 메타데이터만 교체한다. iOS/Play, API 최소/최신 호환 번호, DB/env, 기존 파일은 유지한다.
 - 사전 검증 — 공식 HTTPS HEAD 200·전체 GET 원본과 byte-for-byte 일치, 크기 65,954,710 bytes, SHA-256 및 단일 v2 signer, manifest와 ZIP CRC 확인 완료.
-- 테스트/배포 — strict TypeScript build 및 정책 회귀 20/20 통과. 배포 전 양 환경 APK9 및 cache ready 확인. private main 전체 회귀·실제 develop→main merge·CI 및 Stage/운영 실응답 확인 예정.
+- 테스트/배포 — strict TypeScript build 및 정책 회귀 20/20, private main npm ci/전체 237 pass·0 fail·17 skip. 공개 develop `42bd052` push 후 private main에 실제 merge(두 parent 및 origin/develop ancestor 확인, 전체 diff 5파일, 비공개 설정/workflow/DB/env/package 유지). 자동 CI validate/build/deploy 모두 성공, 2026-12-08 02:44:50 KST Stage·운영 배포 완료. 이전 의존성 감사 결과 23건(중간13/높음8/심각2) 동일, 잠금 파일 변경 없음.
+- 배포 인수 — 두 환경 모두 실제 APK v2 HTTP200/no-store/request ID/1.3.1·내부10·표시1·최소/최신호환3 및 전체 메타데이터 일치. IOS/ANDROID Store v1 최소3/2와 기존 URL 유지, IOS+APK400/no-store/request ID, health/live/ready200·cache ready. 공식 APK HEAD200/파일명/크기/MIME/no-store/nosniff 재확인. CI 및 병합 식별자는 비공개 배포 기록을 따른다.
+- 다음 — 실제 기기 내려받기·설치는 사용자 인수 사항이며 iOS/Play 신규 출시는 이번 범위가 아니다.
 - 롤백 — 정상 v2 정책을 유지하고 검증된 이전 APK9 정책으로 복귀한다.
 
 ## 2026-12-07
