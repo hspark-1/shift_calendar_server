@@ -79,7 +79,7 @@
                       "data": {
                         "schema_version": 1,
                         "platform": "IOS",
-                        "minimum_compatibility_version": 2,
+                        "minimum_compatibility_version": 3,
                         "update_url": "https://apps.apple.com/kr/app/id6831957246",
                         "message": "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요."
                       }

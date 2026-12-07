@@ -4,6 +4,15 @@
 
 ## 2026-12-07
 
+### [TODO] iOS·Android 직접 배포 1.3.0(1) 최소 호환3 적용 및 배포
+
+- 목적 — 사용자 요청에 따라 호환2 이하 앱을 업데이트로 안내한다. 실제 한국 App Store 1.3.0 공개 및 Android APK9/표시1 공식 전체 GET·원본 일치·단일 서명 검증 완료, Play Store는 이번 출시 대상 아님(최소2 유지).
+- 변경·영향 — `src/config/appVersionPolicy.ts`, 정책 테스트·OpenAPI·PROJECT_CONTEXT/APP_VERSION_POLICY/ADR-0067에 실제 출시 메타데이터와 최소3(iOS/direct)·Play 최소2 반영. DB/env 변경 없음.
+- 검증 — 공개 APK9 크기 65,594,098 bytes·SHA-256 `728492a7d42f2d76c56844251100c77eabd92d7ec7b6efac995cbf775f2cbb8f` 및 단일 signer, package/versionCode9/versionName1.3.0, v2 서명 일치. 한국 App Store lookup 캐시 무효화 재조회에서 1.3.0 확인. strict TypeScript build 및 정책 회귀 통과. develop 전체 테스트의 기존 비공개 전용 Apple 파일/Portal 문구 관련 3건 실패는 이전 기록과 동일하며 private main에서 재검증 예정.
+- 다음 — develop→비공개 main 실제 merge, 전체 테스트·CI·Stage/운영 검증.
+- 롤백 — 정상 정책 endpoint를 유지하고 최소값2 또는0으로 완화하여 재배포한다.
+
+
 ### [DONE] 문의 게시판 이용 규칙 www URL 전환 Stage·운영 배포
 
 - 목적 — 기존 iOS 1.2.0(2) 앱과 호환되는 이용 규칙 링크 전환을 완료한다. 푸시 설정은 이전 배포에서 이미 양 환경 적용 완료.

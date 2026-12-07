@@ -1,16 +1,34 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## 1.3.0(1) 최소 호환3 (2026-12-07)
+
+사용자 요청에 따라 한국 App Store 1.3.0 공개(lookup 캐시 무효화 재조회), Android 공식 APK 전체 GET·원본 일치·manifest/단일 signer 검증을 확인하고 iOS와 직접 APK의 최소값을3으로 인상한다. Play Store는 이번 출시 대상이 아니고 제공이 확인되지 않아 최소2를 유지한다.
+
+| 채널/항목 | 값 |
+|---|---|
+| iOS 최소 | 3 |
+| Android Store(v1) 최소 | 2 |
+| Android direct 최소/최신 호환 | 3 / 3 |
+| APK 표시 버전 / 내부 번호 / 표시 번호 | 1.3.0 / 9 / 1 |
+| APK URL | `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk` |
+| APK 크기 | 65594098 |
+| APK SHA-256 | `728492a7d42f2d76c56844251100c77eabd92d7ec7b6efac995cbf775f2cbb8f` |
+| APK 패키지 | `com.hspark.shiftmate` |
+| APK signer SHA-256 | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
+
+**Behavior change**: iOS/direct 호환2 이하 업데이트 필수, 호환3 이상 허용. 기존8 파일·서명·스토어 URL/스키마 유지, DB/env 변화 없음. 긴급 해제는 endpoint 삭제 대신 최소2 또는0의 정상 응답으로 복구한다. 아래 12-06 정책은 과거 출시 기록이다. [FE 1.3.0 출시 증빙](../../shift_calendar/_docs/releases/1.3.0.md).
+
 ## Android versionCode와 표시용 번호 분리
 
 기존 v2 APK의 `latest_build_number`는 Android 실제 versionCode 및 URL 파일명용으로 유지한다. 화면 표시 전용 `latest_release_build_number`는 선택 필드(1~2147483647)로 추가한다. APK에서 생략/null이면 응답에서 생략하고 FE는 내부 번호를 표시한다. NONE은 생략/null만 허용하며 정상 응답은 기존과 동일하다. 기존 v1 응답에 추가하지 않는다.
 
-예시(출시 아님): 1.3.0(1)의 내부 번호 9이면 `latest_version: "1.3.0"`, `latest_build_number: 9`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 현재 사용자 승인 최신 공개8 정책은 실제 번호8/표시 번호8을 함께 제공하며 최소2를 유지한다(Stage/운영 배포 완료). 표시 번호만으로 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
+실제 2026-12-07 출시: 1.3.0(1)의 내부 번호 9이며 `latest_version: "1.3.0"`, `latest_build_number: 9`, `latest_release_build_number: 1`, URL `https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk`. 실제 값은 FE 출시 메타데이터와 대조하고 공개 APK 검증 후 기존 정책 나머지 필드와 함께 갱신한다. 2026-12-06 사용자 승인 공개8 정책은 실제 번호8/표시 번호8을 함께 제공하며 최소2를 유지한다(Stage/운영 배포 완료). 표시 번호만으로 강제 업데이트하지 않는다. [FE 발급 가이드](../../shift_calendar/_docs/APP_VERSION_POLICY.md#android-versioncode-관리).
 
 파일 역할: 기존 `src/config/appVersionPolicy.ts`의 선택 필드 타입, `src/services/appVersionPolicyService.ts`의 표시 번호 검증/응답 투영, `src/openapi/appVersionPolicyOpenApi.json` 선택 스키마, `test/appVersionPolicy.test.cjs`의 구/신 계약 테스트를 사용한다. 별도 저장소, DB, env, 엔드포인트는 필요 없다. 롤백 시 해당 선택 필드만 생략하면 기존 표시로 복귀한다. 2026-12-06 20:26 KST Stage·운영 배포를 완료했다. 당시 기존 빌드7 및 최소2 응답은 그대로였으며 Stage OpenAPI의 선택 필드 계약을 확인했다.
 
 ## Android 직접 배포 채널 v2 (2026-12-06)
 
-**상태: 2026-12-06 20:45 KST Stage/운영 최신 공개 빌드8/표시8/최신호환2 배포 완료. 세 채널 최소2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 아래 과거 v1 이력의 최소값 및 배포 상태는 해당 날짜의 설명이며 신규 채널의 현재 소스 정책은 이 절을 우선한다.
+**당시 상태: 2026-12-06 20:45 KST Stage/운영 최신 공개 빌드8/표시8/최신호환2 배포 완료. 세 채널 최소2.** 기존 iOS/Android v1 최소2/Store URL 유지, 양 환경의 no-store/request ID 및 readiness·Stage OpenAPI를 실제 검증했다. 최초 배포와 실제 APK 활성화는 구분한다. 이후 최신 정책은 문서 상단 1.3.0(1) 절을 우선한다.
 
 ### 공개 API 계약
 

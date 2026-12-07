@@ -12,17 +12,17 @@ const { requestContextMiddleware } = require("../dist/middlewares/requestContext
 
 const original_policies = policy_config.app_version_policies;
 const original_apk_policy = policy_config.android_apk_version_policy;
-// 2026-12-06 공개 파일 전체 GET/서명 검사로 확정한 운영 정책.
+// 2026-12-07 공개 파일 전체 GET/서명 검사로 확정한 정책.
 const released_apk_settings = Object.freeze({
-  minimum_compatibility_version: 2,
-  latest_compatibility_version: 2,
-  latest_version: "1.2.0",
-  latest_build_number: 8,
-  latest_release_build_number: 8,
+  minimum_compatibility_version: 3,
+  latest_compatibility_version: 3,
+  latest_version: "1.3.0",
+  latest_build_number: 9,
+  latest_release_build_number: 1,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.2.0-8-android.apk",
-  apk_size_bytes: 65577782,
-  apk_sha256: "0507793ce44045a5b54e679cd97d5e8eb7e9596f2e6c1260c26dcb538a3bd554",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.0-9-android.apk",
+  apk_size_bytes: 65594098,
+  apk_sha256: "728492a7d42f2d76c56844251100c77eabd92d7ec7b6efac995cbf775f2cbb8f",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
@@ -63,7 +63,7 @@ const next_release_settings = Object.freeze({
 });
 const legacy_expected = {
   IOS: {
-    schema_version: 1, platform: "IOS", minimum_compatibility_version: 2,
+    schema_version: 1, platform: "IOS", minimum_compatibility_version: 3,
     update_url: "https://apps.apple.com/kr/app/id6831957246", message: apk_settings.message,
   },
   ANDROID: {
@@ -106,16 +106,16 @@ function replacePolicy(platform, fields) {
   };
 }
 
-test("소스 정본은 양 플랫폼 최소값 2이며 응답 변경이 정본을 바꾸지 않는다", () => {
+test("소스 정본은 IOS 최소3·ANDROID Store 최소2이며 응답 변경이 정본을 바꾸지 않는다", () => {
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
   assert.ok(Object.isFrozen(original_policies));
   for (const platform of ["IOS", "ANDROID"]) {
     assert.ok(Object.isFrozen(original_policies[platform]));
     const policy = getAppVersionPolicy(platform);
-    assert.equal(policy.minimum_compatibility_version, 2);
+    assert.equal(policy.minimum_compatibility_version, legacy_expected[platform].minimum_compatibility_version);
     assert.equal(policy.update_url, original_policies[platform].update_url);
     policy.minimum_compatibility_version = 999;
-    assert.equal(getAppVersionPolicy(platform).minimum_compatibility_version, 2);
+    assert.equal(getAppVersionPolicy(platform).minimum_compatibility_version, legacy_expected[platform].minimum_compatibility_version);
   }
 });
 
@@ -331,7 +331,7 @@ test("정수 상한·300자 메시지와 Android 앱 식별자 경계를 검증�
   }
 });
 
-test("실제 앱 라우팅은 DB 없이 소스 정책과 2→0 복원을 응답한다", async () => {
+test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응답한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;
@@ -346,7 +346,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 2→0 복원을 응답�
         assert.equal(response.headers.get("x-request-id"), "app-policy-contract-test");
         assert.deepEqual((await response.json()).data, getAppVersionPolicy(platform));
       }
-      for (const minimum of [2, 0]) {
+      for (const minimum of [3, 2, 0]) {
         replacePolicy("IOS", { minimum_compatibility_version: minimum });
         const response = await fetch(`${base_url}?platform=IOS`);
         assert.equal((await response.json()).data.minimum_compatibility_version, minimum);
@@ -363,7 +363,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 2→0 복원을 응답�
   }
 });
 
-test("Android 직접 배포 정본은 공개 빌드8·표시8·최소2·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 공개 빌드9·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
@@ -481,7 +481,7 @@ test("v2 APK URL은 정본 versionName/versionCode로 만든 정확한 공식 HT
   }
 });
 
-test("실제 앱 HTTP에서 세 채널 최소2, v2 NONE→APK→완화→NONE 전환과 DB 비접근을 확인한다", async () => {
+test("실제 앱 HTTP에서 IOS·APK 최소3 및 Play 최소2, v2 NONE→APK→완화→NONE 전환과 DB 비접근을 확인한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;
@@ -490,7 +490,7 @@ test("실제 앱 HTTP에서 세 채널 최소2, v2 NONE→APK→완화→NONE �
   try {
     for (const key of legacy_keys) process.env[key] = "invalid-env-override";
     await withServer(async base_url => {
-      for (const settings of [released_apk_settings, none_settings, apk_settings, next_release_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
+      for (const settings of [released_apk_settings, { ...released_apk_settings, minimum_compatibility_version: 2 }, none_settings, apk_settings, next_release_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
         policy_config.android_apk_version_policy = Object.freeze(settings);
         assert.doesNotThrow(validateAppVersionPolicyConfiguration);
         const cases = [

@@ -1,5 +1,10 @@
 # 프로젝트 컨텍스트
 
+## 1.3.0(1) 최소 API 호환 정책 (2026-12-07)
+
+- **Behavior change**: iOS와 Android 직접 APK 최소3, Play Store(v1 ANDROID)는 최소2 유지. 한국 App Store 1.3.0 공개와 공식 APK 전체 GET/원본·서명 검증 후 사용자 요청으로 적용한다. 직접 APK 최신 1.3.0/내부9/표시1/최신호환3. 기존 DTO와 URL 규칙, DB/env 변경 없음. 아래 과거 정책 기록보다 이 절이 우선한다.
+- 호환2 이하의 iOS·direct 앱은 업데이트 대상이며 호환3 이상 허용. Play는 신규 앱 제공 후 별도 인상한다. [정책](APP_VERSION_POLICY.md#1301-최소-호환3-2026-12-07) · ADR-0067. 롤백은 endpoint를 유지하고 최소2 또는0 정상 응답으로 완화한다.
+
 ## Android 내부 versionCode와 표시용 빌드 번호 분리 (2026-12-06)
 
 - Android direct schema 2 APK 정책의 선택 필드 `latest_release_build_number`는 화면 표시용이다. 양의 정수(1~2147483647), 생략/null이면 기존 versionCode로 표시; NONE은 생략/null만 허용한다. 기존 `latest_build_number`는 실제 versionCode로 계속 사용하며 URL/서명/설치 검증, 최소 API 호환 번호, iOS/Play v1은 유지한다.
@@ -180,7 +185,7 @@ Google 소스3d61f36과 기존 개인 일정1~5 변경을 포함한 origin/devel
 
 ## 앱 API 호환 정책 (2026-11-08)
 
-`GET /api/v1/app/version-policy?platform=IOS|ANDROID`를 로그인 없이 제공한다. 기존 v1 최소 호환 번호·스토어 URL·안내 문구는 `src/config/appVersionPolicy.ts`의 `app_version_policies`가 정본이며 양 플랫폼 현재 최소값은 2이다(2026-11-23 사용자 배포 요청). 호환1 앱은 업데이트가 필요하고 호환2 이상은 허용한다. env override는 지원하지 않는다. Router(query validation) → Controller(no-store/안전 오류) → Service(소스 설정 검증) 흐름이며 DB 변경은 없다. 값 0은 차단 비활성, 같은 호환 번호는 허용한다. 정책 변경은 소스 수정·검토 후 재실행 또는 재빌드·배포로 반영하고, 긴급 해제도 최소값 0의 정상 정책 endpoint를 유지한다. 신규 파일 역할·의존성·사용 예·롤백은 [APP_VERSION_POLICY.md](APP_VERSION_POLICY.md), 결정은 ADR-0041을 참조한다. 2026-11-23 사용자 즉시 적용 확정에 따라 develop→비공개 main 병합·CI·Stage/운영 배포를 완료했고, 양 환경 IOS/ANDROID 최소2·health/ready200을 확인했다. 상세 검증·롤백·실기기 인수 한계는 WORKLOG의 2026-11-23 항목을 따른다.
+`GET /api/v1/app/version-policy?platform=IOS|ANDROID`를 로그인 없이 제공한다. 기존 v1 최소 호환 번호·스토어 URL·안내 문구는 `src/config/appVersionPolicy.ts`의 `app_version_policies`가 정본이며 2026-11-23에는 양 플랫폼 최소2였으며 2026-12-07 기준 IOS 최소3, ANDROID Store 최소2이다. 앱 호환 번호가 채널별 최소값보다 작으면 업데이트가 필요하다. env override는 지원하지 않는다. Router(query validation) → Controller(no-store/안전 오류) → Service(소스 설정 검증) 흐름이며 DB 변경은 없다. 값 0은 차단 비활성, 같은 호환 번호는 허용한다. 정책 변경은 소스 수정·검토 후 재실행 또는 재빌드·배포로 반영하고, 긴급 해제도 최소값 0의 정상 정책 endpoint를 유지한다. 신규 파일 역할·의존성·사용 예·롤백은 [APP_VERSION_POLICY.md](APP_VERSION_POLICY.md), 결정은 ADR-0041을 참조한다. 2026-11-23 사용자 즉시 적용 확정에 따라 develop→비공개 main 병합·CI·Stage/운영 배포를 완료했고, 양 환경 IOS/ANDROID 최소2·health/ready200을 확인했다. 상세 검증·롤백·실기기 인수 한계는 WORKLOG의 2026-11-23 항목을 따른다.
 
 ## 1. 프로젝트 목적 & 사용자 시나리오
 
