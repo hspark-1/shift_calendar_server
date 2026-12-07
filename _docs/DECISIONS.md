@@ -6,7 +6,7 @@
 - 선택지(대안) — 최소2 유지 / 모든 채널 최소3 / 실제 출시 확인 채널만 최소3.
 - 결정(무엇을 선택) — iOS·Android 직접 APK 최소3, APK 최신호환3/실제9/표시1, Play Store 최소2 유지.
 - 근거(왜) — 한국 App Store 1.3.0 공개 확인 및 공식 APK 전체 GET·원본·크기·단일 서명·manifest 일치, FE 호환3 빌드 증빙. Play 신규 출시 미확인 상태에서 차단하지 않는다.
-- 결과/영향 — **Behavior change** iOS/direct 호환2 이하 필수 업데이트, 호환3 이상 허용. Play 기존 정책, DTO/DB/env 및 기존 APK 파일을 유지한다.
+- 결과/영향 — **Behavior change** iOS/direct 호환2 이하 필수 업데이트, 호환3 이상 허용. Play 기존 정책, DTO/DB/env 및 기존 APK 파일을 유지한다. 2026-12-07 Stage/운영 배포 및 실제 정책 검증 완료.
 - 추후 과제 — Play 신규 출시 확인 후 그 채널의 인상을 검토, 실기기 설치·업데이트 인수. 긴급 상황에는 정상 endpoint를 유지하고 최소2/0으로 재배포한다.
 
 ## ADR-0066: 계정 전체 푸시 선호와 disable revision으로 미전송 job을 제어한다

@@ -4,12 +4,13 @@
 
 ## 2026-12-07
 
-### [TODO] iOS·Android 직접 배포 1.3.0(1) 최소 호환3 적용 및 배포
+### [DONE] iOS·Android 직접 배포 1.3.0(1) 최소 호환3 적용 및 배포
 
 - 목적 — 사용자 요청에 따라 호환2 이하 앱을 업데이트로 안내한다. 실제 한국 App Store 1.3.0 공개 및 Android APK9/표시1 공식 전체 GET·원본 일치·단일 서명 검증 완료, Play Store는 이번 출시 대상 아님(최소2 유지).
 - 변경·영향 — `src/config/appVersionPolicy.ts`, 정책 테스트·OpenAPI·PROJECT_CONTEXT/APP_VERSION_POLICY/ADR-0067에 실제 출시 메타데이터와 최소3(iOS/direct)·Play 최소2 반영. DB/env 변경 없음.
 - 검증 — 공개 APK9 크기 65,594,098 bytes·SHA-256 `728492a7d42f2d76c56844251100c77eabd92d7ec7b6efac995cbf775f2cbb8f` 및 단일 signer, package/versionCode9/versionName1.3.0, v2 서명 일치. 한국 App Store lookup 캐시 무효화 재조회에서 1.3.0 확인. strict TypeScript build 및 정책 회귀 통과. develop 전체 테스트의 기존 비공개 전용 Apple 파일/Portal 문구 관련 3건 실패는 이전 기록과 동일하며 private main에서 재검증 예정.
-- 다음 — develop→비공개 main 실제 merge, 전체 테스트·CI·Stage/운영 검증.
+- 배포·검증 — 공개 develop `7e542d6` 커밋·푸시 후 비공개 main에 실제 merge(양쪽 parent 및 origin/develop ancestor 확인), 변경 7파일만 포함. 이전 private workflow/deploy 설정·DB migration·env·의존성 정본 보존. main `npm ci`/strict build/전체 237 pass·0 fail·17 skip, 자동 CI validate/build(격리 PostgreSQL/Redis 등 통합)/deploy 모두 성공. 2026-12-07 19:14 KST Stage·운영 배포 완료. 양 환경 공개 API 세 채널 HTTP200/no-store/request ID, iOS3·Play2·APK 최소/최신3 및 실제9/표시1·모든 메타데이터 일치. invalid platform400/no-store/request ID, health/live/ready200, cache ready. 의존성 audit 기존 잠금 파일 기준 23건(중간13/높음8/심각2), 이번 정책은 패키지 변경 없음; 별도 의존성 개선 필요.
+- 다음 — Play 배포 확인 후 해당 채널 최소값을 별도 검토. 실제 사용자의 실기기 업데이트 및 설치 데이터 유지 인수는 별도이며 서버 정책 배포는 완료.
 - 롤백 — 정상 정책 endpoint를 유지하고 최소값2 또는0으로 완화하여 재배포한다.
 
 

@@ -2,7 +2,7 @@
 
 ## 1.3.0(1) 최소 API 호환 정책 (2026-12-07)
 
-- **Behavior change**: iOS와 Android 직접 APK 최소3, Play Store(v1 ANDROID)는 최소2 유지. 한국 App Store 1.3.0 공개와 공식 APK 전체 GET/원본·서명 검증 후 사용자 요청으로 적용한다. 직접 APK 최신 1.3.0/내부9/표시1/최신호환3. 기존 DTO와 URL 규칙, DB/env 변경 없음. 아래 과거 정책 기록보다 이 절이 우선한다.
+- **Behavior change**: iOS와 Android 직접 APK 최소3, Play Store(v1 ANDROID)는 최소2 유지. 한국 App Store 1.3.0 공개와 공식 APK 전체 GET/원본·서명 검증 후 사용자 요청으로 적용한다. 직접 APK 최신 1.3.0/내부9/표시1/최신호환3. 기존 DTO와 URL 규칙, DB/env 변경 없음. 2026-12-07 19:14 KST Stage·운영 배포 및 공개 정책/health/readiness 검증 완료. 아래 과거 정책 기록보다 이 절이 우선한다.
 - 호환2 이하의 iOS·direct 앱은 업데이트 대상이며 호환3 이상 허용. Play는 신규 앱 제공 후 별도 인상한다. [정책](APP_VERSION_POLICY.md#1301-최소-호환3-2026-12-07) · ADR-0067. 롤백은 endpoint를 유지하고 최소2 또는0 정상 응답으로 완화한다.
 
 ## Android 내부 versionCode와 표시용 빌드 번호 분리 (2026-12-06)

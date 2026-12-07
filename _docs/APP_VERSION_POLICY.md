@@ -2,7 +2,7 @@
 
 ## 1.3.0(1) 최소 호환3 (2026-12-07)
 
-사용자 요청에 따라 한국 App Store 1.3.0 공개(lookup 캐시 무효화 재조회), Android 공식 APK 전체 GET·원본 일치·manifest/단일 signer 검증을 확인하고 iOS와 직접 APK의 최소값을3으로 인상한다. Play Store는 이번 출시 대상이 아니고 제공이 확인되지 않아 최소2를 유지한다.
+사용자 요청에 따라 한국 App Store 1.3.0 공개(lookup 캐시 무효화 재조회), Android 공식 APK 전체 GET·원본 일치·manifest/단일 signer 검증을 확인하고 iOS와 직접 APK의 최소값을3으로 인상한다. Play Store는 이번 출시 대상이 아니고 제공이 확인되지 않아 최소2를 유지한다. **2026-12-07 19:14 KST Stage·운영 배포 완료**: 세 채널 실제 정책 200/no-store/request ID, APK 전체 출시 메타데이터와 health/readiness/cache ready를 검증했다.
 
 | 채널/항목 | 값 |
 |---|---|
