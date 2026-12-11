@@ -1,3 +1,15 @@
+import type { Request } from "express";
+
+const log_user_uuid_pattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function getRequestLogUserId(req: Pick<Request, "user">): string | null {
+  const user_id = req.user?.user_id;
+  if (typeof user_id !== "string" || user_id.length !== 36 || !log_user_uuid_pattern.test(user_id)) {
+    return null;
+  }
+  return user_id.toLowerCase();
+}
+
 interface ErrorLike {
   name?: unknown;
   code?: unknown;

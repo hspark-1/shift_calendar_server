@@ -2,6 +2,14 @@
 
 # 작업 일지
 
+## 2026-12-12 Grafana API 요청의 사용자 UUID 검색
+
+- [DONE] (BE/Observability) 인증된 요청자의 사용자 UUID를 기록하는 제품 변경을 검증했다.
+  - 목적 — 요청 ID를 모르는 경우에도 사용자별 API 요청 이력을 찾는다.
+  - 변경 및 영향 범위 — `src/index.ts`, `src/middlewares/rawHttpPayloadLog.ts`, `src/utils/logger.ts`에서 인증된 `req.user`의 UUID를 접근 로그와 HTTP 본문 이벤트에 기록한다. 인증되지 않았거나 UUID가 없으면 `null`을 기록한다. 접근 로그의 기존 필드는 보존한다.
+  - 검증 — TypeScript 빌드와 로컬 HTTP 로깅 회귀 16건 통과. 인증된 DB 사용자 UUID, 인증 실패, 비정상 UUID, 헤더·쿼리의 외부 식별값 제외를 확인했다.
+  - 롤백 — 로깅 변경을 되돌릴 수 있다. Stage·Center 배포와 Grafana 열·필터 검증은 비공개 운영 기록에서 추적한다. [ADR-0072](DECISIONS.md#adr-0072--api-요청-로그에-인증된-요청자의-사용자-uuid를-기록한다)
+
 ## 2026-12-12 Stage·Center HTTP 원본 로그 배포
 
 - [DONE] (BE/Release 준비) Stage·Center 배포용 제품 변경을 검증했다.

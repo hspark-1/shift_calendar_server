@@ -2,6 +2,7 @@ import type { RequestHandler, Request, Response } from "express";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
 import { shift_alarm_field_validators } from "../types/shiftAlarmSettings";
+import { getRequestLogUserId } from "../utils/logger";
 import { shift_type_update_path } from "./shiftTypePayloadLog";
 
 type JsonObject = Record<string, unknown>;
@@ -177,6 +178,7 @@ export const logRawHttpPayload: RequestHandler = (req, res, next) => {
         level: status >= 500 ? "error" : status >= 400 ? "warn" : "info",
         event: "api_http_payload",
         request_id: req.request_id ?? null,
+        user_id: getRequestLogUserId(req),
         method: req.method,
         route: payload_route ?? getKnownRoute(req),
         status,

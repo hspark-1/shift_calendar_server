@@ -18,7 +18,7 @@ import { requestContextMiddleware } from "./middlewares/requestContext";
 import { captureRawJsonRequest, logRawHttpPayload } from "./middlewares/rawHttpPayloadLog";
 import routes from "./routes";
 import { errorHandler } from "./middlewares/errorHandler";
-import { logError } from "./utils/logger";
+import { getRequestLogUserId, logError } from "./utils/logger";
 import { disconnectRedis } from "./config/redis";
 import { registerApiDocs } from "./openapi";
 import { appleService } from "./services/appleService";
@@ -121,6 +121,7 @@ morgan.token(
   "request-id",
   (req) => (req as Request).request_id || "-"
 );
+morgan.token("user-id", (req) => getRequestLogUserId(req as Request) ?? "null");
 morgan.token("safe-path", (req) => {
   const request = req as Request;
   const request_path = request.originalUrl.split("?")[0] || "/";
@@ -135,8 +136,8 @@ morgan.token("safe-path", (req) => {
 });
 const request_log_format =
   node_env === "production"
-    ? ':remote-addr [:date[clf]] ":method :safe-path HTTP/:http-version" :status :res[content-length] :response-time ms request_id=:request-id'
-    : ":method :safe-path :status :response-time ms - :res[content-length] request_id=:request-id";
+    ? ':remote-addr [:date[clf]] ":method :safe-path HTTP/:http-version" :status :res[content-length] :response-time ms request_id=:request-id user_id=:user-id'
+    : ":method :safe-path :status :response-time ms - :res[content-length] request_id=:request-id user_id=:user-id";
 app.use(morgan(request_log_format));
 app.use(express.json({
   limit: request_body_limit,

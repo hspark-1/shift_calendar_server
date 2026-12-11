@@ -58,6 +58,57 @@ function send(base_url, path, id, { method = "GET", body, auth = true, headers =
   });
 }
 
+test("HTTP 접근 로그와 JSON 이벤트는 인증된 요청자 UUID만 기록한다", async (t) => {
+  const events = captureEvents(t);
+  const access_lines = [];
+  const write = process.stdout.write;
+  t.mock.method(process.stdout, "write", function (chunk, ...args) {
+    if (typeof chunk === "string" && chunk.includes(" request_id=actor-")) {
+      access_lines.push(chunk.trimEnd());
+      return true;
+    }
+    return write.call(this, chunk, ...args);
+  });
+
+  const authenticated_id = "1b239f2e-5c54-4f93-af12-4a140906cff5";
+  const untrusted_id = "fa9f5f31-953a-4d80-a840-6a64df2440f4";
+  const find_user = t.mock.method(User, "findByPk", async () => ({
+    user_id: authenticated_id.toUpperCase(),
+    email: private_marker,
+    account_status: "ACTIVE",
+    profile_completed_at: new Date(0),
+  }));
+  t.mock.method(preferences, "getPushPreference", async () => ({ push_enabled: true, updated_at: null }));
+
+  const base_url = await listen(t, app);
+  const route = `${push_path}?user_id=${untrusted_id}`;
+  const headers = { "X-User-ID": untrusted_id };
+  const verifyLogs = async (id, status, user_id, options = {}) => {
+    const response = await send(base_url, route, id, { ...options, headers });
+    assert.equal(response.status, status);
+    await response.text();
+    const line = access_lines.find((entry) => entry.includes(` request_id=${id} `));
+    assert.ok(line?.endsWith(` request_id=${id} user_id=${user_id}`), line);
+    assert.equal(events().find((entry) => entry.request_id === id).user_id, user_id);
+  };
+
+  await verifyLogs("actor-verified", 200, authenticated_id);
+  await verifyLogs("actor-guest", 401, null, { auth: false });
+  find_user.mock.mockImplementation(async () => null);
+  await verifyLogs("actor-not-found", 401, null);
+  find_user.mock.mockImplementation(async () => ({
+    user_id: authenticated_id + "\n",
+    account_status: "ACTIVE",
+    profile_completed_at: new Date(0),
+  }));
+  await verifyLogs("actor-malformed", 200, null);
+
+  const logs = JSON.stringify([access_lines, events()]);
+  assert.equal(access_lines.length, 4);
+  assert.ok(!logs.includes(untrusted_id));
+  assert.doesNotMatch(logs, /synthetic-private-marker|Authorization|Bearer|test-user/);
+});
+
 test("실제 API에서 요청과 전송 응답의 JSON 문자열을 요청 ID별로 보존한다", async (t) => {
   const events = captureEvents(t);
   mockActiveUser(t);

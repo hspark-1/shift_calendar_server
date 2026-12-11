@@ -490,7 +490,7 @@ test/
 - **`src/middlewares/requestContext.ts` 역할**: 유효한 `X-Request-ID`를 이어받거나 UUID를 생성하고 응답 헤더와 `req.request_id`로 전파
 - **`src/middlewares/rateLimit.ts` 역할**: 로그인/OAuth/토큰 갱신 요청을 IP 기준으로 인스턴스별 제한
 - **`src/middlewares/validateRequest.ts` 역할**: 인증 route의 `express-validator` 결과를 공통 400 응답으로 변환
-- **`src/utils/logger.ts` 역할** — context, 요청 ID, 오류 이름·코드·HTTP 상태 등 기존 필드와 등록된 SQLSTATE의 고정 메시지를 기록한다. `summarizeError()`는 Sequelize의 `parent`, `original`, 최상위 오류 순서로 등록된 코드를 확인한다. 제약조건은 선택된 오류 객체에서 읽고 DDL과 일치하는 이름만 내보낸다.
+- **`src/utils/logger.ts` 역할** — context, 요청 ID, 오류 이름·코드·HTTP 상태 등 기존 필드와 등록된 SQLSTATE의 고정 메시지를 기록한다. `summarizeError()`는 Sequelize의 `parent`, `original`, 최상위 오류 순서로 등록된 코드를 확인한다. 제약조건은 선택된 오류 객체에서 읽고 DDL과 일치하는 이름만 내보낸다. `getRequestLogUserId(req)`는 인증 미들웨어가 채운 `req.user.user_id`에서 로그용 UUID를 읽는다.
 - **의존성**: Express Request/Response, Node.js `crypto`, 공통 환경변수 파서
 - **사용 예**: 인증 컨트롤러에서 `logError("auth_login_failed", error, req.request_id)` 호출
 
@@ -1105,7 +1105,7 @@ const work_shifts = await WorkShift.findAll({
 #### 로깅 레벨
 
 - **개발 환경**: `morgan("dev")` - 상세 로그
-- **프로덕션**: 원격 주소/메서드/쿼리 없는 경로/상태/응답 크기/처리시간 + `request_id`
+- **프로덕션**: 원격 주소/메서드/쿼리 없는 경로/상태/응답 크기/처리시간 + `request_id`, `user_id`
 - **인스턴스 식별**: 서버 시작 로그와 루트 health에 `INSTANCE_NAME`, 미설정 시 `unknown` 기록
 
 #### 에러 로깅
@@ -1123,9 +1123,19 @@ catch (error) {
 
 - 애플리케이션 오류 로그는 JSON 형식으로 `context`, `request_id`, `error_name`, `error_code`, `http_status` 등 허용된 필드와 등록된 DB 오류의 고정 `error_message`를 기록
 - `X-Request-ID`가 영문/숫자/`_`/`-` 1~64자이면 이어받고, 아니면 UUID 신규 생성
-- 모든 HTTP access log에 `request_id` 포함
+- 모든 HTTP access log에 `request_id`와 `user_id`를 포함한다. `user_id`는 요청 처리가 끝났을 때 `req.user`의 DB UUID를 소문자로 기록한다. 인증 전 실패·공개 라우트 등 `req.user`가 없거나 값이 UUID 형식이 아니면 `null`을 기록한다. 요청 헤더·본문·쿼리·JWT 주장 값은 이 필드의 입력으로 사용하지 않는다.
 - access log는 query string, request body, Authorization, referrer를 기록하지 않음
 - 오류 객체 전체와 Axios config/request/response를 로그에 전달하지 않아 비밀번호, OAuth code, Access/Refresh Token 노출 방지
+
+#### Grafana API 요청의 사용자 UUID (ADR-0072)
+
+- Morgan 접근 로그는 기존 `request_id=…` 뒤에 `user_id=…`를 추가한다. `event=api_http_payload`에도 JSON `user_id`를 추가한다. 둘 다 Loki가 쿼리할 때 추출하는 필드로 사용한다.
+- Grafana 운영 로그의 API 요청 검색에서 사용자 ID를 입력해 조회한다. 배포 전에 기록된 접근 로그나 인증 정보가 없는 요청은 사용자 UUID 없이 표시한다. 두 이벤트는 요청 ID로 대조한다.
+- 원본 JSON 이벤트를 사용자별로 조회할 때는 아래 쿼리에 환경과 UUID를 지정한다.
+
+```logql
+{environment="production"} | json | event="api_http_payload" | user_id="<사용자 UUID>"
+```
 
 #### 로깅 위치
 
