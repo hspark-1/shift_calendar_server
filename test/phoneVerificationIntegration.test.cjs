@@ -179,16 +179,21 @@ else {
     const current=await user();process.env.PHONE_CHALLENGE_PER_USER_HOUR='2';
     try{const result=await Promise.allSettled(Array.from({length:5},()=>enforcePhoneRateLimit(current.user_id,'192.0.2.123','challenge')));assert.equal(result.filter(r=>r.status==='fulfilled').length,2);for(const rejected of result.filter(r=>r.status==='rejected'))assert.equal(rejected.reason.code,'PHONE_VERIFICATION_RATE_LIMITED');}finally{delete process.env.PHONE_CHALLENGE_PER_USER_HOUR;}
   });
-  test('HTTP JSON/multipart 계약·Firebase 장애503·미완료 업무 차단·푸시 허용을 검증한다',async()=>{
+  test('HTTP JSON/multipart 계약·Firebase 장애503·가입 완료 이후 기기 등록을 검증한다',async()=>{
     const current=await user();assert.equal((await request(null,'/auth/phone/challenges',{phone:newPhone(),purpose:'SIGNUP'})).status,401);
     assert.equal((await request(current,'/auth/phone/challenges',{phone:newPhone(),purpose:'SIGNUP'},null)).status,400);
     const created=await request(current,'/auth/phone/challenges',{phone:newPhone(),purpose:'SIGNUP'});assert.equal(created.status,200);assert.match(created.headers.get('cache-control'),/no-store/);
     const unavailable=await request(current,'/auth/phone/verify',{challenge_id:created.body.data.challenge_id,firebase_id_token:'private-invalid'});assert.equal(unavailable.status,503);assert.equal(unavailable.body.error.code,'PHONE_VERIFICATION_UNAVAILABLE');assert.ok(!JSON.stringify(unavailable.body).includes('private-invalid'));
     const blocked=await request(current,'/events',null,null,'GET');assert.equal(blocked.body.error.code,'PROFILE_SETUP_REQUIRED');
-    const device=await request(current,'/devices/current',{installation_id:key(),platform:'IOS',push_permission_enabled:false,app_version:'1.0.0'},null,'PUT');assert.equal(device.status,200);
+    const device_body = {installation_id:key(),platform:'IOS',push_permission_enabled:false,app_version:'1.0.0'};
+    const before_signup = await request(current,'/devices/current',device_body,null,'PUT');
+    assert.equal(before_signup.status,400);
+    assert.equal(before_signup.body.error.code,'PROFILE_SETUP_REQUIRED');
     const verified=await proof(current);const form=new FormData();for(const [name,value]of Object.entries(fields(verified.phone,verified.phone_verification_token)))form.set(name,value);form.set('profile_image',new Blob([png],{type:'image/png'}),'a.png');
     const request_key=key();const saved=await request(current,'/auth/profile/complete',form,request_key);assert.equal(saved.status,200);assert.ok(saved.body.data.phone_verified_at);assert.equal(saved.body.data.phone_verification_token,undefined);
     const before=uploads;assert.equal((await request(current,'/auth/profile/complete',form,request_key)).status,200);assert.equal(uploads,before);
+    const after_signup = await request(current,'/devices/current',device_body,null,'PUT');
+    assert.equal(after_signup.status,200);
   });
   test('만료 정리는24시간 이전 이벤트를 보존하고 탈퇴 cascade는 replay tombstone을 유지한다',async()=>{
     const current=await user(),verified=await proof(current);await save(current,verified);const before=(await sequelize.query('SELECT count(*)::int AS count FROM phone_verification_events'))[0][0].count;

@@ -16,7 +16,7 @@ import {
   getPushAppEnvironment,
   isPushWorkerEnabled,
 } from "../config/push";
-import { PushDelivery, PushJob, UserDevice } from "../models";
+import { PushDelivery, PushJob, User, UserDevice } from "../models";
 import { createFirebasePushProvider } from "../services/firebasePushProvider";
 import { disableDeviceTarget } from "../services/deviceService";
 import {
@@ -301,6 +301,7 @@ async function finishWithoutTarget(
 
 async function prepareDelivery(
   claimed_job: ClaimedPushJob,
+  completed_at: Date | null | undefined,
 ): Promise<PreparedDelivery | null> {
   const result = await sequelize.transaction(async (transaction) => {
     const job = await PushJob.findByPk(claimed_job.push_job_id, {
@@ -310,6 +311,8 @@ async function prepareDelivery(
     if (!ownsClaim(job, claimed_job) || !await checkClaimEligibility(job, transaction)) {
       return { kind: "IGNORED" as const };
     }
+
+    if (completed_at == null) return { kind: "NO_TARGET" as const };
 
     let delivery = await PushDelivery.findOne({
       where: { push_job_id: job.push_job_id },
@@ -325,6 +328,8 @@ async function prepareDelivery(
           target_type: "FCM_TOKEN",
           is_active: true,
           push_permission_enabled: true,
+          // A legacy enrollment must not reactivate after signup elsewhere.
+          last_seen_at: { [Op.gte]: completed_at },
           provider_target: { [Op.ne]: null },
         },
         order: [
@@ -341,7 +346,7 @@ async function prepareDelivery(
         { transaction },
       );
     }
-    return { kind: "DELIVERY" as const, delivery };
+    return { kind: "DELIVERY" as const, delivery, completed_at };
   });
 
   if (result.kind === "IGNORED") return null;
@@ -357,6 +362,7 @@ async function prepareDelivery(
     device.app_environment !== getPushAppEnvironment() ||
     !device.is_active ||
     !device.push_permission_enabled ||
+    device.last_seen_at < result.completed_at ||
     !device.provider_target
   ) {
     await finishWithoutTarget(
@@ -554,7 +560,16 @@ export async function processPushBatch(provider: PushProvider): Promise<number> 
   const claimed_jobs = await claimJobs();
   if (claimed_jobs.length === 0) return 0;
 
-  const prepared_results = await Promise.all(claimed_jobs.map(prepareDelivery));
+  const receivers = await User.findAll({
+    attributes: ["user_id", "profile_completed_at"],
+    where: { user_id: { [Op.in]: [...new Set(claimed_jobs.map((job) => job.receiver_user_id))] } },
+  });
+  const completed_at_by_user = new Map(
+    receivers.map((user) => [user.user_id, user.profile_completed_at]),
+  );
+  const prepared_results = await Promise.all(claimed_jobs.map(
+    (job) => prepareDelivery(job, completed_at_by_user.get(job.receiver_user_id)),
+  ));
   const prepared_deliveries = prepared_results.filter(
     (delivery): delivery is PreparedDelivery => delivery !== null,
   );

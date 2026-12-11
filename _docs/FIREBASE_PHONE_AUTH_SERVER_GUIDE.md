@@ -58,6 +58,40 @@ challenge/verify 각각 `(user_id, operation, key)`에 대해 복구한다. chal
 
 앱 회귀 요청: (1) challenge commit 후 응답 유실→같은 key 정상 복구, (2) 응답 유실→만료410→다음 클릭 새 key/새 ID, (3) 응답 유실→다른 세션 생성으로 취소400→SDK requestCode0회→다음 클릭 새 key, (4) 잘못된 DTO→새 key, (5)503/429→동일 key·SDK0회, (6) 정상 가입/번호 변경/사진·동일 저장 재시도 유지. 서버는 단위6개/실제 DB·HTTP21개에서 대응 계약을 확인했다. 실문자 인수는 별도다.
 
+## 문자 미수신 시 서버 중복과 SDK 오류 구분 (2026-12-10)
+
+- `POST /auth/phone/challenges`의 409 `PHONE_ALREADY_EXISTS`는 정규화된 `users.phone`을 **다른 user_id**가 점유한 경우다. 현재 본인 또는 미등록 번호는 허용한다. 기존/OAuth 번호의 `phone_verified_at=null`도 unique 점유를 유지한다. 번호 미인증 여부로 타인 계정의 번호를 자동 해제하거나 인증 없이 덮어쓰지 않는다.
+- Flutter `PhoneVerificationController.sendCode`는 challenge 요청 중 checking(번호 확인 중), 유효한 200 DTO 확인 뒤 sending(인증번호 전송 중)으로 바꾸고 `startSession → requestCode → verifyPhoneNumber`를 호출한다. challenge 409는 SDK 호출 전에 중복 안내로 반환한다. 실제 문자 발송은 서버가 하지 않는다. SDK 준비/발송 오류의 미정의 코드는 `phoneAuthError`의 일반 문구('휴대폰 인증을 완료하지 못했어요. 다시 시도해주세요.')로 매핑된다.
+- 장애를 추적할 때 실패 시각/기기 OS/앱 버전/환경으로 해당 challenge 접근 로그의 상태 및 request ID를 대조한다. 409와 200을 분리하고, 200 이후 실패는 기기에서 SDK의 안전한 오류 code 및 callback 단계(준비, verificationFailed, codeSent)를 확인한다. IP만으로 사용자·입력 번호·동일 시도를 확정하지 않는다. 원문 번호·인증 코드·토큰을 로그에 추가하지 않는다.
+- 200 이후 문자 전송 실패는 해당 Firebase 프로젝트의 Cloud Billing 연동, Phone 제공자, 허용 SMS 지역/쿼터, Android 실제 배포 인증서 SHA-1/SHA-256 또는 iOS APNs 구성 등 실기기 필수 조건을 확인한다. [Firebase FAQ](https://firebase.google.com/docs/auth/faq-and-troubleshooting), [Flutter Phone Auth](https://firebase.google.com/docs/auth/flutter/phone-auth), [Android 앱 확인](https://firebase.google.com/docs/auth/android/phone-auth), [iOS 앱 확인](https://firebase.google.com/docs/auth/ios/phone-auth). 콘솔의 최신 실제 값과 SDK 오류 code 없이 특정 원인을 단정하지 않는다.
+- 409가 실제 대상 요청이라면 권한 있는 운영자가 해당 번호의 정규화된 값/현재 인증 사용자와 기존 계정의 관계를 개인정보 최소 접근으로 확인하고, 기존 가입·인증·탈퇴 상태를 구분한다. 기존 계정 자동 연결/삭제/번호 강제 변경을 이 장애의 복구 방법으로 취급하지 않는다.
+
+## 2026-12-12 휴대폰 챌린지 개인정보 보호형 추적
+
+기존 `API_PAYLOAD_LOG_ENABLED=true`의 `api_payload`는 Stage에서만 근무 타입 수정 PUT JSON 5xx의 정제된 request/response를 기록하도록 도입됐다. 전역 본문 로거가 아니며 운영 POST /auth/phone/challenges 409/429는 범위 밖이었다.
+
+새 `phone_challenge_result`는 challenge controller 결과 200/실패와, 그 전에 공통 인증 제한에서 거절한 429를 기록한다. 별도 새 환경변수나 응답 계약 변경은 없다.
+
+| 필드 | 의미 |
+| --- | --- |
+| request_id / http_status / context / error_code | 기존 접근 로그와 대조하며 기존 실패 context 유지 |
+| source | `controller`(서비스 결과) 또는 `auth_rate_limit`(인증 전 공통 제한) |
+| request_body.purpose / valid_phone | controller에서만 허용된 목적 값과 번호 유효 여부 |
+| request_body.phone_fingerprint | 비밀키 기반 정규화 번호의 목적 분리 HMAC, 번호/키 조회 실패일 때 null |
+| request_body.phone_fingerprint_key_version | 기록 당시 키 버전. 다른 버전의 fingerprint는 직접 같다고 가정하지 않는다 |
+| response_body.success / error.code / error.retry_after_seconds | 안전한 응답 요약. 응답의 번호, challenge/proof ID, 인증번호, 토큰, 원문 메시지 및 본문은 제외 |
+
+같은 번호의 동등한 표기(숫자/하이픈)는 동일 키 버전 내 같은 fingerprint이다. 로그에 실제 번호/끝자리/계정 ID/E.164/키 원문을 저장하지 않으며 실제 번호를 역복원할 수 있는 기능이 아니다. 권한 있는 운영자가 번호를 이미 알고 있는 경우에만 별도 안전한 확인 절차에서 비교한다. 동일 번호 추적과 동일 요청·계정 판정은 구분한다. 기존 409/429의 과거 번호는 복구되지 않는다. 공통 인증 제한 `AUTH_RATE_LIMIT_EXCEEDED`는 실제 Retry-After를 기록하되 인증 전 입력을 읽지 않아 request_body가 null이다. 나머지 조기 인증/validation 거절과 verify는 기존 로그 범위를 유지한다.
+
+Grafana Loki Explore에서 발생 시각을 지정하고 다음을 조회한다.
+
+```logql
+{environment="production"} | json | event="phone_challenge_result" | request_id="<요청 ID>"
+{environment="production"} | json | event="phone_challenge_result" | request_body_phone_fingerprint="<로그에서 확인한 식별값>" | request_body_phone_fingerprint_key_version="<키 버전>"
+```
+
+파일/테스트: `src/utils/phoneChallengeLogger.ts`는 정제와 출력, Controller는 기존 결과에서 호출한다. `npm run build && node --test test/phoneChallengeLogging.test.cjs`로 동일 정규화 번호/다른 번호/응답 요약/키 오류/PII 제외 및 실제 controller 호출을 로컬 모의 검증한다. 제품 DB/API 계약·요청 제한 및 인증 흐름은 유지한다. 운영 배포 및 Stage/실기기 인수는 별도다.
+
 ## Firebase와 DB 경계
 
 API 전용 named Admin app `shiftmate-phone-auth-{project}`를 ADC로 초기화한다. push worker flag와 무관하게 API 시작 시 project/키 파일/시간 설정을 검사하고 신규 DB schema도 확인한다. `getAuth(app).verifyIdToken(token,true)`로 서명/aud/iss/exp와 폐기·비활성 사용자를 확인한다. Firebase phone provider·비어 있지 않은 일치 sub/uid·번호·auth_time/iat/exp를 추가 검증하며 tenant 토큰은 지원하지 않는다. iat refresh로 auth_time freshness를 대체하지 않는다.
@@ -75,8 +109,8 @@ User.phone/phone_verified_at/profile_completed_at, proof.consumed_at, 영수증�
 - 기존 완료 회원은 phone_verified_at=null이어도 로그인·업무 API·미변경 번호의 타 필드 편집을 허용한다. 기존/OAuth 번호·완료 시각으로 인증 시각을 backfill하지 않는다. Google/Naver는 신규/빈 번호만 채우고 인증 시각을 쓰지 않는다.
 - 가입은 OAuth 번호가 있어도 SIGNUP 증명이 필수다. 완료 계정의 새로운 complete mutation은409 PROFILE_ALREADY_COMPLETED이며 성공 영수증만 복구한다.
 - 미완료 계정의 일반 `/auth/profile`에서 phone을 보내면400 PROFILE_SETUP_REQUIRED다. 타 필드/사진 편집은 완료 상태를 만들지 않는다.
-- 미완료 계정은 auth 라우트(로그인/refresh/logout/phone/profile 조회·완료·계정 삭제/탈퇴 상태) 및 공개 health/앱 호환 정책, 인증된 `/profile-images/:user_id`, `PUT /devices/current`를 이용할 수 있다. 그 외 calendar/schedule/friend/group 등 업무 라우트는 공통 gate에서400 PROFILE_SETUP_REQUIRED로 차단한다. 탈퇴 진행 계정 차단은 먼저 적용한다.
-- 가입 중 push 등록은 허용한다. 기존 권한/token 없을 때 비활성 target 처리 계약을 유지하며 push 실패를 가입 완료 transaction에 연결하지 않는다. Flutter 실제 가입/FCM 재시작 인수는 별도다.
+- 미완료 계정은 auth 라우트(로그인/refresh/logout/phone/profile 조회·완료·계정 삭제/탈퇴 상태) 및 공개 health/앱 호환 정책, 인증된 `/profile-images/:user_id`를 이용할 수 있다. `PUT /devices/current`와 그 외 calendar/schedule/friend/group 등 업무 라우트는 공통 gate에서400 PROFILE_SETUP_REQUIRED로 차단한다. 탈퇴 진행 계정 차단은 먼저 적용한다.
+- 푸시는 가입 완료 이후 새로 동기화한 기기에만 전달한다. 가입 전 구형 앱의 등록은 완료 후에도 재동기화 전까지 제외한다. 기존 권한/token 없을 때 비활성 target 처리와 가입 트랜잭션 독립성은 유지하며, 실기기 FCM은 별도 인수한다.
 - phone_verified_at은 본인 프로필/OAuth User에만 추가한다. 친구 정확 일치 검색·목록·그룹의 전화/인증 시각 비노출을 유지한다. 검색을 검증 완료 회원만으로 제한하는 정책은 이번에 도입하지 않는다.
 
 ## 설정·migration·키 회전

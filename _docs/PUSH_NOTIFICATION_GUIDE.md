@@ -45,7 +45,7 @@ migration은 expand-only이며 기존 테이블이나 데이터를 삭제하지 
 
 ### PUT `/api/v1/devices/current`
 
-Bearer 인증이 필요하며 같은 환경·설치 UUID 요청은 멱등입니다.
+Bearer 인증과 가입 프로필 완료가 필요하며 같은 환경·설치 UUID 요청은 멱등입니다. 미완료는 400 `PROFILE_SETUP_REQUIRED`로 거절합니다. 워커는 미완료 수신자를 제외하고, 완료 시각 이후 동기화한 기기만 선택합니다. 가입 전 구형 등록은 DB에 남아도 그 기기가 완료 이후 다시 동기화할 때까지 푸시 대상이 아닙니다.
 
 ```json
 {

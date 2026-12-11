@@ -31,10 +31,23 @@ function removeExpiredRecords(now: number): void {
   }
 }
 
-export function authRateLimitMiddleware(
+type RateLimitObserver = (request_id: string | undefined, retry_after_seconds: number) => void;
+
+export function authRateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
+  applyAuthRateLimit(req, res, next);
+}
+
+export function authRateLimitWithObserver(observer: RateLimitObserver) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    applyAuthRateLimit(req, res, next, observer);
+  };
+}
+
+function applyAuthRateLimit(
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
+  observer?: RateLimitObserver,
 ): void {
   const now = Date.now();
   const client_key = req.ip || req.socket.remoteAddress || "unknown";
@@ -64,6 +77,11 @@ export function authRateLimitMiddleware(
 
   if (record.count > auth_rate_limit_max) {
     res.setHeader("Retry-After", retry_after_seconds);
+    try {
+      observer?.(req.request_id, retry_after_seconds);
+    } catch {
+      // Observability must not affect the rate-limit response.
+    }
     res.status(429).json({
       success: false,
       message: "인증 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",

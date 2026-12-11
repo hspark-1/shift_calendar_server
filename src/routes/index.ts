@@ -57,8 +57,8 @@ v1_router.get("/health/ready", async (_req, res) => {
 v1_router.use("/auth", authRoutes);
 v1_router.use("/", appVersionPolicyRoutes);
 v1_router.get(default_support_terms_route, sendDefaultSupportBoardTerms);
-// Incomplete accounts may fetch avatars and register push devices while signing up.
-// Mount deviceRoutes here, before the broad calendar router auth/setup gates.
+// Incomplete accounts may fetch avatars. The device route applies its own
+// completion gate here, before the broad calendar router auth/setup gates.
 v1_router.use("/", profileImageRoutes);
 v1_router.use("/", deviceRoutes);
 v1_router.put(shift_type_update_path, logShiftTypePayload);

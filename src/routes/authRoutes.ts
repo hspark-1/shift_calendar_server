@@ -24,7 +24,9 @@ import {
   accountDeletionStatusAuthMiddleware,
   authMiddleware,
 } from "../middlewares/auth";
-import { authRateLimitMiddleware } from "../middlewares/rateLimit";
+import { authRateLimitMiddleware, authRateLimitWithObserver } from "../middlewares/rateLimit";
+import { logPhoneChallengeResult } from "../utils/phoneChallengeLogger";
+import { PhoneVerificationError } from "../services/phoneVerificationError";
 import { validateRequestMiddleware } from "../middlewares/validateRequest";
 import { profileImageUploadMiddleware } from "../middlewares/profileImageUpload";
 import { createPhoneChallenge, verifyPhoneChallenge } from "../controllers/phoneVerificationController";
@@ -306,7 +308,15 @@ router.post(
 
 // ===== 공통 =====
 
-router.post("/phone/challenges", authRateLimitMiddleware, authMiddleware,
+const phone_challenge_rate_limit = authRateLimitWithObserver((request_id, retry_after_seconds) => {
+  logPhoneChallengeResult(
+    request_id,
+    undefined,
+    new PhoneVerificationError(429, "AUTH_RATE_LIMIT_EXCEEDED", undefined, retry_after_seconds),
+    "auth_rate_limit",
+  );
+});
+router.post("/phone/challenges", phone_challenge_rate_limit, authMiddleware,
   [body("phone").isString().isLength({ min: 10, max: 13 }), body("purpose").isString()],
   validateRequestMiddleware, createPhoneChallenge);
 router.post("/phone/verify", authRateLimitMiddleware, authMiddleware,

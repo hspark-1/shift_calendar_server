@@ -1,5 +1,17 @@
 # 프로젝트 컨텍스트
 
+## 휴대폰 인증·미완료 푸시 리뷰 후속 (2026-12-12, ADR-0069)
+
+- 챌린지의 공통 인증 제한도 `phone_challenge_result`에 `source=auth_rate_limit`, `AUTH_RATE_LIMIT_EXCEEDED`, 응답 Retry-After, request_id를 남긴다. 인증 전이라 request_body는 null이며 번호/fingerprint를 만들지 않는다. 기존 서비스 결과는 `source=controller`; 제한량·응답은 변경하지 않는다.
+- **Behavior change:** `PUT /devices/current`는 가입 완료 후 허용된다. 푸시 워커가 배치 수신자의 `profile_completed_at`을 조회하고 완료 이후 동기화(`last_seen_at`)한 기기만 사용한다. 미완료 계정·가입 전 등록 기기는 기존 저장 행이 있어도 미발송이며 사용자의 계정·프로필·구형 기기 행에 대한 삭제/재작성이나 신규 migration은 없다.
+
+## 개인정보 보호형 휴대폰 챌린지 추적 (2026-12-12, ADR-0068)
+
+- 기존 `API_PAYLOAD_LOG_ENABLED` 미들웨어는 Stage의 근무 타입 PUT JSON 5xx 전용이며 운영 휴대폰 POST 409/429에는 적용되지 않았다.
+- 기존 challenge controller의 성공 및 실패(429 포함)는 Loki의 `event=phone_challenge_result`로 정제한 request_body/response_body를 기록한다. 동일 정규화 번호의 비밀키 기반 용도 분리 HMAC(`phone_fingerprint`) 및 key version, 목적/유효 여부, 성공 여부/앱 오류 코드/Retry-After만 포함한다. 원문 번호/E.164, 끝자리, UID, 사용자 ID, IP, key 원문, 인증번호·토큰·실제 응답 데이터는 포함하지 않는다. 기존 실패 context·level·error_code·http_status·request_id를 유지한다.
+- 동일 키 버전 안에서 반복 요청을 상관관계 추적할 수 있으나 로그만으로 원문 번호는 복원되지 않는다. 권한 있는 확인 절차에서 알려진 번호와만 비교하며 전체 번호 사전이나 역조회 API를 도입하지 않는다.
+- 신규 [phoneChallengeLogger.ts](../src/utils/phoneChallengeLogger.ts)는 기존 phone 정규화/키링, PhoneVerificationError에 의존하며 controller에서 호출한다. [phoneChallengeLogging.test.cjs](../test/phoneChallengeLogging.test.cjs)는 안전한 단위/컨트롤러 모의 검증. 로그 실패 또는 키 미사용 상태에서도 실제 응답을 바꾸지 않는다. 인증/DB/Rate Limiter/API 응답과 배포 환경설정은 유지한다. [조회 방법](FIREBASE_PHONE_AUTH_SERVER_GUIDE.md#2026-12-12-휴대폰-챌린지-개인정보-보호형-추적).
+
 ## Android 직접 배포 APK 1.3.1 (내부 빌드10) (2026-12-08)
 
 - 공개 APK 전체 GET·로컬 원본과 바이트 단위 일치·manifest versionName1.3.1/versionCode10 및 기존 단일 서명을 검증했다. direct 최신 정책은 1.3.1/내부10/표시1/최신호환3으로 갱신한다. iOS/direct 최소3 및 Play 최소2를 유지하며 기존 호환3 앱은 선택 업데이트만 제공한다.
@@ -77,8 +89,9 @@
 - 흐름: auth/validation → phone controller → PhoneVerificationService → Firebase Admin verifyIdToken(token,true) → User/challenge 잠금·전역 이벤트 claim → HMAC 저장 증명 → 기존 profile transaction의 User/소비/영수증 원자적 commit. 외부 Firebase/이미지 I/O 중 DB transaction을 열지 않는다. Redis 근무 캐시와 독립적인 PostgreSQL 공통 제한을 사용한다.
 - `phone_verified_at`은 nullable 본인 응답 전용, 내부 단조 증가 generation은 raw DB 컬럼으로 관리하고 노출하지 않는다. 신규4테이블(세션·영수증·이벤트 hash·제한)을 additive migration으로 추가한다. 기본 challenge600초/auth freshness300초/skew5초/proof300초, 사용자/IP challenge10/30회·시간·exchange30/100회·10분, 최소24시간 보관이다.
 - API는 전용 `PHONE_AUTH_FIREBASE_PROJECT_ID`/HMAC 키 파일/ADC를 push flag와 독립 검증한다. 모든 실제 API에서 Auth Emulator 설정을 거부한다. SDK13.10.0의 cert fetch argument-error도503으로 구분한다. 기존 auth DB 조회 장애를 JWT401로 오분류하지 않는다.
-- 미완료 계정은 auth·health·앱 정책·아바타 조회·push 등록을 허용하고 calendar/schedule/friend/group 업무 API는 PROFILE_SETUP_REQUIRED로 차단한다. 일반 편집에서 미완료 phone 저장도 차단한다. 친구 검색/그룹의 전화·인증 필드 비노출은 유지한다.
+- 미완료 계정은 auth·health·앱 정책·아바타 조회를 이용할 수 있다. 기기 등록과 calendar/schedule/friend/group 업무 API, 일반 프로필 편집을 통한 미완료 계정의 전화번호 저장은 `PROFILE_SETUP_REQUIRED`로 차단한다. 친구 검색과 그룹 응답의 전화번호·인증 시각은 공개하지 않는다.
 - 신규 파일별 **역할·의존성·사용 예**, API·오류·환경변수·키 회전·보관/탈퇴·정방향 migration·보호형 rollback·검증 재현과 Stage/개인정보/phone-only 계정 정리 인수는 [FIREBASE_PHONE_AUTH_SERVER_GUIDE.md](FIREBASE_PHONE_AUTH_SERVER_GUIDE.md)를 따른다. 아래 과거 프로필 완료 멱등/무증명 편집 설명보다 이 절이 우선한다.
+- **문자 미수신 진단(2026-12-10)**: 서버 challenge 409 PHONE_ALREADY_EXISTS는 정규화 번호의 타인 `users.phone` 점유이며 현재 본인/미등록 번호는 허용한다. Flutter의 번호 확인 중→challenge 200 유효 DTO→인증번호 전송 중→Firebase SDK 준비/발송을 구분한다. 전송 중 발생하는 일반 안내를 409 로그만으로 동일 요청이나 중복 원인으로 확정하지 않는다. [진단 절차](FIREBASE_PHONE_AUTH_SERVER_GUIDE.md#문자-미수신-시-서버-중복과-sdk-오류-구분-2026-12-10).
 - **서버 배포 완료(2026-11-21)**: develop→비공개 main 실제 병합 후 전체 CI·이미지 빌드·Stage/운영 배포를 완료했다. 환경별 project/ADC/Auth 조회·Phone provider/KR 제한/테스트 번호0개·HMAC 준비, 백업 후 additive migration을 확인했다. 양 환경 API/worker10개 healthy·readiness200·무인증 phone/가입401/no-store·실행 코드 해시 일치를 검증했다. 실제 SMS·실기기/개인정보·외부 phone-only 보관 인수는 후속이며 Flutter는 사용자 요청대로 수정하지 않았다. 앱 요청 key 처리 계약은 가이드의 앱 전달 절을 따른다. 인증 가능한 수정판으로 복구하며 인증 검사 해제로 rollback하지 않는다.
 
 ## 소셜 로그인 서버 변경·보존 문서 main 통합 완료 (2026-11-16)
@@ -317,6 +330,7 @@ Flutter Kakao SDK Access Token
 
 - `KAKAO_APP_ID`는 API 시작 전에 양의 숫자 문자열로 검증하며 Stage와 Production은 서로 다른 Kakao 앱을 사용합니다.
 - token info와 user info는 각각 5초 timeout을 적용하고, 앱·회원번호 검증 전에는 DB에 접근하지 않습니다.
+- **Behavior change (ADR-0070)** 카카오 신규 사용자 생성 시 선택된 프로필 이미지 URL의 경로가 `default_profile.jpeg`로 끝나면 `users.profile_image_url`은 `null`로 저장합니다. URL의 쿼리와 프래그먼트는 판별에서 제외하며 기존 계정의 저장 사진은 보존합니다.
 - 기존 이메일 계정의 `kakao_id`가 비어 있으면 자동 연결하지만 다른 Kakao ID가 있으면 `KAKAO_ACCOUNT_CONFLICT`로 거부합니다.
 - `/auth/kakao` Web authorization-code 경로는 1차 배포의 7일 무사용 관찰 동안만 유지하는 deprecated endpoint입니다.
 - Kakao Admin Key는 `KAKAO_ADMIN_KEY_FILE=/run/secrets/kakao_admin_key`로 탈퇴 worker에만 mount합니다.

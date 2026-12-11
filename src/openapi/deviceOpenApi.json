@@ -22,7 +22,7 @@
               }
             }
           },
-          "400": { "description": "입력값 검증 실패" },
+          "400": { "description": "입력값 검증 실패 또는 가입 미완료(PROFILE_SETUP_REQUIRED)" },
           "401": { "description": "인증 실패" }
         }
       }

@@ -2,6 +2,48 @@
 
 # 작업 일지
 
+## 2026-12-12 휴대폰 인증·푸시·카카오 가입 통합 배포
+
+- [DONE] (BE/Release 준비) 인증 변경과 가입 완료 이후 푸시 등록 정책을 정리한다.
+  - 목적 및 영향 범위 — 전화 인증 로그와 푸시 대상 정책, 카카오 신규 사진 저장 변경을 함께 반영한다. 기존 전화 인증 통합 테스트에 가입 전 기기 등록 거절과 가입 후 등록 성공을 추가했다.
+  - 의존성 — 배포 전 npm 감사에서 발견한 항목을 해결하기 위해 기존 버전 범위 안에서 잠금 파일을 갱신하고 `brace-expansion`과 개발 도구 `nodemon`의 `minimatch` 보안 버전을 지정했다. 갱신 후 감사에서 치명적·높음 0건을 확인했다.
+  - 확인 — 격리 PostgreSQL 전화 인증 통합 21건 통과. 새 의존성 및 병합된 배포 기준의 검증과 배포 결과는 비공개 배포 작업 일지에 기록한다.
+  - 롤백 — 배포 가이드의 이전 검증 이미지 복구 절차를 따른다.
+
+## 2026-12-12 카카오 신규 가입 기본 프로필 이미지 제외
+
+- [DONE] (BE/Auth) 신규 카카오 계정의 기본 프로필 이미지 URL 저장을 제외한다.
+  - 목적 및 변경 — 카카오가 제공하는 기본 이미지의 파일명이 `default_profile.jpeg`로 끝나면 사용자 생성 시 `profile_image_url`에 `null`을 저장한다. 판별에는 URL 경로를 사용한다.
+  - 영향 범위 — `kakaoService.ts`의 신규 사용자 생성, `kakaoAuthIntegration.test.cjs`, OAuth 가이드·프로젝트 컨텍스트·ADR-0070. 정상 프로필 이미지와 기존 계정의 저장 사진을 보존한다.
+  - 검증 — TypeScript 빌드, 카카오 단위 10건과 격리 PostgreSQL 통합 7건 통과. SDK 응답과 DB 저장값, 레거시 프로필 필드의 URL, 쿼리·프래그먼트, 다른 파일명과 확장자, 기존 계정 연결·재로그인 확인.
+  - 롤백 — 이번 카카오 가입 로직과 테스트 및 문서 변경을 되돌린다.
+
+## 2026-12-12 가입 중단 리뷰 후속
+
+- [DONE] (BE/Auth/Push) 공통 인증 429 상세 집계와 미완료 가입 푸시 대상 제외를 반영했다.
+  - 목적/변경: 챌린지의 공통 IP 제한 429를 Controller 제한과 구분하되 인증 전 입력은 전혀 기록하지 않는다. 미완료 계정의 기기 등록을 막고 워커가 가입 완료 이후 동기화한 기기만 선택한다. 레거시 기기는 행을 지우지 않아도 선택되지 않으며 다른 기기에서 가입을 끝내도 자동으로 재활성화되지 않는다.
+  - 파일/영향: rateLimit/authRoutes/phoneChallengeLogger, deviceRoutes/index/deviceOpenApi, pushWorker, 기존 전화·푸시 테스트 및 문서. 챌린지 제한 계산/응답, 일반 로그아웃, DB 스키마·env·기존 계정/프로필은 그대로다. 기기 등록 요청의 미완료 400은 Behavior change.
+  - 검증: TypeScript 빌드 성공, 전화 인증·공통 429 HTTP·기존 payload·푸시 단위/HTTP 회귀 23건 통과. 새 임시 PostgreSQL 16에서 푸시 통합 19건 통과(미완료 400 및 발송 0, 다른 기기에서 완료한 상태의 이전 등록 발송 0, 완료 후 재동기화 및 발송 성공). 임시 컨테이너 제거.
+  - 롤백/다음: 이번 route/middleware/logger/worker/test/OpenAPI/문서 diff만 되돌린다. 데이터 복구나 migration 롤백 불필요. Stage의 실제 Loki·FCM, API와 워커 배포 인수는 별도이며 운영은 미변경.
+
+## 2026-12-12 휴대폰 인증 요청 개인정보 보호형 추적
+
+- [DONE] (BE/Auth/Observability) 운영 409·429 재현 및 기존 payload 로그 범위를 대조하고, 번호 원문 없이 같은 번호의 인증 챌린지 결과를 상관관계 추적할 수 있도록 개선했다.
+  - 목적/변경: 이전 `API_PAYLOAD_LOG_ENABLED`는 Stage 근무타입 PUT JSON5xx 전용이며 Center 전화 인증과 4xx는 범위 밖이었다. challenge controller의 200/오류에서 `phone_challenge_result` 구조화 이벤트 출력: 기존 실패 context·레벨·error_code·request_id·http_status 유지, 정제된 목적/번호 유효 여부/번호 fingerprint와 키 버전, 결과 성공 여부/안전한 오류 코드/Retry-After. 별도 목적 HMAC 사용, 원문 번호·마스킹 끝자리·계정 식별자·토큰·키/SDK/SQL/메시지/원문 body는 기록하지 않는다. 키 조회 실패는 null, 과거 실패의 번호 원문을 소급 복원하지 않는다. controller 전 거절 및 verify 로그는 기존 방식 유지.
+  - 파일/영향: 신규 `src/utils/phoneChallengeLogger.ts`(정규화 및 기존 키링·PhoneVerificationError의 allowlist 요약), `test/phoneChallengeLogging.test.cjs`(로컬 모의 로깅+controller 계약), phoneVerificationController.ts, PROJECT_CONTEXT/DECISIONS ADR-0068/FIREBASE_PHONE_AUTH_SERVER_GUIDE/WORKLOG. 데이터·API/DB·Rate Limiter·인증 조건/env/기존 payload 수집 정책 변경 없음.
+  - 테스트: strict TypeScript build, 전화 인증·새 추적·기존 payload 로거 테스트 16 pass/0 fail. 정규화 표기/별도 번호 구분, 키 오류 시 원문 fallback 없음, controller의 200/409/429 및 exchange 응답 계약·실제 오류, PII/토큰/키·원문 응답 비노출, 429 재시도 시간과 기존 PUT 5xx 이력 확인. 로컬 모의/HTTP 검증이며 운영 인증/DB/콘솔/설정 변경 미수행. 전체 공개 develop `npm test`는 177 pass/19 skip/3 fail(Apple 비공개 Stage pgAdmin SQL·운영 compose 파일 미포함 및 공개 가이드 문구 불일치). 세 실패는 변경 파일과 무관하며 HEAD 파일 목록·가이드 및 기존 WORKLOG의 Stage payload 로거 기록와 대조했다. 비공개 구성 보완/Apple 정책은 이번 범위 밖으로 수정하지 않는다.
+  - 롤백/다음: 이번 controller/logger/test 및 문서 diff만 되돌리고 기존 변경은 유지한다. 로그 자체는 Loki 보존 정책을 따른다. Stage에서 로그 필드·보존 여부 및 운영 배포 후 request_id/동일 번호 fingerprint 확인. 이번에는 배포/commit/push 하지 않았다.
+
+## 2026-12-10
+
+### [DONE] 휴대폰 번호 인증 전송 실패와 서버 번호 중복 응답 구분 조사
+
+- 목적 — 사용자가 보고한 인증번호 전송 중의 일반 오류와 제공된 challenge 409 세 건이 동일 원인인지 구분한다.
+- 확인/변경 — `assertPhoneAvailable`은 정규화한 `users.phone`의 다른 user_id 점유에만 409를 반환한다. 본인·미등록 번호는 허용하며 기존 OAuth/미인증 번호도 unique 정책을 유지한다. 현재 Flutter 코드 및 develop HEAD의 checking/sending 전환과 오류 변환, 기존 화면/상태 테스트를 확인했다. 유효 challenge 200 후에만 sending과 SDK 준비/발송을 시작하므로 전송 중 일반 오류는 별도 SDK 단계일 수 있다. 과거 Stage 실기기 internal-error와 당시 Spark 기록은 확인했지만 현재 운영 설정·실제 실패 요청 및 SDK code는 미확정이다.
+- 영향/파일 — 제품 코드/API/DB/env 정책은 그대로 유지. `test/phoneVerification.test.cjs`에 신규·본인·다른 계정 점유 및 정규화/거절 전 write 0 추가 회귀, PROJECT_CONTEXT와 FIREBASE_PHONE_AUTH_SERVER_GUIDE에 문제 분류 절차 기록. ADR 변경 없음.
+- 테스트 — strict TypeScript build, 전화번호/검증 단위 7/7 성공. PostgreSQL Docker socket 접근 및 콘솔 UI 접근 권한 제한으로 실제 DB/콘솔/실문자 재현은 실행하지 않았다. 제공된 IP·시각만으로 실제 이용자나 전화번호를 식별하지 않았다.
+- 롤백/다음 — 이번 테스트/문서 추가만 되돌리면 된다. 정확한 실패 시각·OS·앱 버전으로 200/409 접근 로그 대조, 해당 환경 Firebase 결제·SMS 설정과 실기기 SDK 오류 code 확인이 후속이다. 중복 제약·인증 절차/운영 데이터/결제·설정·배포는 변경하지 않았다.
+
 ## 2026-12-08
 
 ### [DONE] Android 직접 배포 APK 1.3.1 내부 빌드10 등록 및 Stage·운영 배포

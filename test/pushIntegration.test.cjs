@@ -265,6 +265,48 @@ if (process.env.RUN_PUSH_INTEGRATION !== "true") {
     assert.equal(await PushJob.count({ where: { title: "rollback-marker" } }), 0);
   });
 
+  test("미완료 계정과 가입 전에만 등록된 기기에는 푸시를 보내지 않는다", async () => {
+    const user = await User.create({ email: "push-signup@example.com", name: "Push Signup" });
+    try {
+      const legacy_device = await registerDevice(user.user_id, "legacy-signup-target");
+      const request_device = () => fetch(`${base_url}/api/v1/devices/current`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${jwt.sign({ user_id: user.user_id }, process.env.JWT_SECRET)}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          installation_id: legacy_device.installation_id, platform: "IOS",
+          provider_target: "post-signup-target", push_permission_enabled: true, app_version: "1.0.0+1",
+        }),
+      });
+      const rejected = await request_device();
+      assert.equal(rejected.status, 400);
+      assert.equal((await rejected.json()).error.code, "PROFILE_SETUP_REQUIRED");
+      assert.equal((await legacy_device.reload()).provider_target, "legacy-signup-target");
+
+      const messages = [];
+      const check_delivery = async (title, status) => {
+        await createNotification(user.user_id, title);
+        await processPushBatch(successProvider(messages));
+        assert.equal((await PushJob.findOne({ where: { title } })).status, status);
+      };
+      await check_delivery("미완료", "NO_TARGET");
+
+      await user.update({ profile_completed_at: new Date(+legacy_device.last_seen_at + 1) });
+      await check_delivery("구형 등록", "NO_TARGET");
+      assert.equal(messages.length, 0);
+
+      const accepted = await request_device();
+      assert.equal(accepted.status, 200);
+      await check_delivery("가입 후 재등록", "COMPLETED");
+      assert.deepEqual(messages.map((message) => message.provider_target), ["post-signup-target"]);
+    } finally {
+      await Notification.destroy({ where: { user_id: user.user_id } });
+      await user.destroy();
+    }
+  });
+
   test("worker는 최신 활성 기기 한 대를 고정하고 token refresh를 재시도에 반영한다", async () => {
     const older = await upsertCurrentDevice(first_user.user_id, {
       installation_id: "00000000-0000-4000-8000-000000000011",
@@ -280,8 +322,8 @@ if (process.env.RUN_PUSH_INTEGRATION !== "true") {
       push_permission_enabled: true,
       app_version: "1.0.0+1",
     });
-    await older.update({ last_seen_at: new Date("2026-01-01T00:00:00Z") });
-    await newer.update({ last_seen_at: new Date("2026-01-02T00:00:00Z") });
+    await older.update({ last_seen_at: new Date(+first_user.profile_completed_at + 1) });
+    await newer.update({ last_seen_at: new Date(+first_user.profile_completed_at + 2) });
     await createNotification(first_user.user_id);
 
     const first_messages = [];
@@ -331,8 +373,8 @@ if (process.env.RUN_PUSH_INTEGRATION !== "true") {
       push_permission_enabled: true,
       app_version: "1.0.0+1",
     });
-    await older.update({ last_seen_at: new Date("2026-01-01T00:00:00Z") });
-    await selected.update({ last_seen_at: new Date("2026-01-02T00:00:00Z") });
+    await older.update({ last_seen_at: new Date(+first_user.profile_completed_at + 1) });
+    await selected.update({ last_seen_at: new Date(+first_user.profile_completed_at + 2) });
     await createNotification(first_user.user_id);
     await processPushBatch({
       async sendBatch(messages) {

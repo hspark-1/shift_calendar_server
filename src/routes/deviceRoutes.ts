@@ -1,14 +1,14 @@
 import { Router } from "express";
 import { body } from "express-validator";
 import { putCurrentDevice } from "../controllers/deviceController";
-import { authMiddleware } from "../middlewares/auth";
+import { requireProfileSetupMiddleware } from "../middlewares/profileSetup";
 import { validateRequestMiddleware } from "../middlewares/validateRequest";
 
 const router = Router();
 
 router.put(
   "/devices/current",
-  authMiddleware,
+  requireProfileSetupMiddleware,
   [
     body("installation_id")
       .isUUID()

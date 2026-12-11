@@ -91,3 +91,66 @@ test('기존 challenge key 복구는 취소·만료·소비·현재 목적·번�
     current_user={...current_user,profile_completed_at:null};owner={user_id:crypto.randomUUID()};await assert.rejects(retry(),error=>error.code==='PHONE_ALREADY_EXISTS');
   } finally {sequelize.transaction=original.transaction;User.findByPk=original.user;User.findOne=original.owner;PhoneVerification.findOne=original.challenge;}
 });
+
+test('신규 challenge는 정규화한 번호가 본인 또는 미등록이면 허용하고 타인 점유만 409로 거절한다', async () => {
+  const { sequelize } = require('../dist/config/database');
+  const { User, PhoneVerification } = require('../dist/models');
+  const { PhoneVerificationService } = require('../dist/services/phoneVerificationService');
+  const original = {
+    transaction: sequelize.transaction, query: sequelize.query,
+    user: User.findByPk, owner: User.findOne,
+    challenge: PhoneVerification.findOne, update: PhoneVerification.update,
+    create: PhoneVerification.create,
+  };
+  const user_id = crypto.randomUUID();
+  const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+  let owner = null;
+  let writes = 0;
+  sequelize.transaction = async callback => callback(transaction);
+  User.findByPk = async id => {
+    assert.equal(id, user_id);
+    return { user_id, account_status: 'ACTIVE', profile_completed_at: null };
+  };
+  PhoneVerification.findOne = async () => null;
+  User.findOne = async options => {
+    assert.deepEqual(options.where, { phone: '010-1234-5678' });
+    assert.deepEqual(options.attributes, ['user_id']);
+    assert.equal(options.transaction, transaction);
+    return owner;
+  };
+  sequelize.query = async () => { writes++; return [{ generation: '1' }]; };
+  PhoneVerification.update = async () => { writes++; };
+  PhoneVerification.create = async fields => {
+    writes++;
+    return { ...fields, challenge_id: crypto.randomUUID() };
+  };
+  const service = new PhoneVerificationService({
+    async verify() { assert.fail('challenge 단계에서는 Firebase를 호출하지 않는다'); },
+  });
+  const request = phone => service.createChallenge(user_id, { phone, purpose: 'SIGNUP' }, crypto.randomUUID());
+  try {
+    for (const current_owner of [null, { user_id }]) {
+      owner = current_owner;
+      const response = await request('01012345678');
+      assert.ok(response.challenge_id);
+      assert.equal(response.phone, '01012345678');
+      assert.equal(response.phone_e164, '+821012345678');
+    }
+    assert.equal(writes, 6);
+    owner = { user_id: crypto.randomUUID() };
+    await assert.rejects(request('010-1234-5678'), error =>
+      error.status_code === 409 &&
+      error.code === 'PHONE_ALREADY_EXISTS' &&
+      error.message === '이미 사용 중인 전화번호입니다.',
+    );
+    assert.equal(writes, 6);
+  } finally {
+    sequelize.transaction = original.transaction;
+    sequelize.query = original.query;
+    User.findByPk = original.user;
+    User.findOne = original.owner;
+    PhoneVerification.findOne = original.challenge;
+    PhoneVerification.update = original.update;
+    PhoneVerification.create = original.create;
+  }
+});

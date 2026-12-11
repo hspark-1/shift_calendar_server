@@ -55,9 +55,13 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
       return {
         data: {
           id: current_identity.id,
+          properties: { profile_image: current_identity.legacy_profile_image },
           kakao_account: {
             email: current_identity.email,
-            profile: { nickname: current_identity.name ?? "통합 사용자" },
+            profile: {
+              nickname: current_identity.name ?? "통합 사용자",
+              profile_image_url: current_identity.profile_image_url,
+            },
           },
         },
       };
@@ -65,8 +69,8 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
   };
   const service = new KakaoService({ http_client: fake_http_client });
 
-  function setIdentity(id, email, name) {
-    current_identity = { id, email, name };
+  function setIdentity(id, email, name, profile_images = {}) {
+    current_identity = { id, email, name, ...profile_images };
   }
 
   test.before(async () => {
@@ -110,6 +114,45 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
     assert.equal(typeof body.request_id, "string");
   });
 
+  test("카카오 신규 가입은 URL 경로의 default_profile.jpeg만 저장에서 제외한다", async () => {
+    const image_base_url = "https://images.example.test";
+    const cases = [
+      { image_url: `${image_base_url}/default_profile.jpeg`, is_default: true },
+      {
+        image_url: `${image_base_url}/kakao_default_profile.jpeg?size=640#preview`,
+        is_default: true,
+        legacy: true,
+      },
+      { image_url: `${image_base_url}/default_profile.jpg`, is_default: false },
+      {
+        image_url: `${image_base_url}/portrait.jpeg?fallback=default_profile.jpeg`,
+        is_default: false,
+      },
+      { image_url: `${image_base_url}/default_profile_backup.jpeg`, is_default: false },
+    ];
+
+    for (const [index, { image_url, is_default, legacy }] of cases.entries()) {
+      const email = `kakao-image-${index}@example.com`;
+      const profile_images = legacy
+        ? { legacy_profile_image: image_url }
+        : { profile_image_url: image_url };
+      setIdentity(1100 + index, email, "이미지 테스트", profile_images);
+      const response = await fetch(`${api_base_url}/api/v1/auth/kakao/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ access_token: "kakao-image-test-token" }),
+      });
+      assert.equal(response.status, 200, image_url);
+      const body = await response.json();
+      const expected_image_url = is_default ? null : image_url;
+      assert.equal(body.data.is_new_user, true);
+      assert.equal(body.data.user.profile_image_url, expected_image_url, image_url);
+      const saved_user = await User.findOne({ where: { email } });
+      assert.ok(saved_user);
+      assert.equal(saved_user.profile_image_url, expected_image_url, image_url);
+    }
+  });
+
   test("신규 사용자·기본 템플릿·Refresh Token을 한 transaction으로 만든다", async () => {
     setIdentity(1002, "kakao-transaction@example.com");
     const result = await service.completeLogin({
@@ -128,14 +171,23 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
   });
 
   test("기존 이메일은 Kakao ID를 연결하고 다른 Kakao ID는 덮어쓰지 않는다", async () => {
+    const saved_image_url = "https://images.example.test/existing-profile.jpeg";
     const link_target = await User.create({
       email: "link-existing@example.com",
       name: "기존 사용자",
+      profile_image_url: saved_image_url,
     });
-    setIdentity(1003, "link-existing@example.com");
+    setIdentity(1003, "link-existing@example.com", undefined, {
+      profile_image_url: "https://images.example.test/default_profile.jpeg",
+    });
     const linked = await service.completeLogin({ access_token: "link-token" });
     assert.equal(linked.user.user_id, link_target.user_id);
     assert.equal(linked.is_new_user, false);
+    assert.equal(linked.user.profile_image_url, saved_image_url);
+
+    const returning = await service.completeLogin({ access_token: "returning-token" });
+    assert.equal(returning.is_new_user, false);
+    assert.equal(returning.user.profile_image_url, saved_image_url);
 
     setIdentity(1004, "link-existing@example.com");
     await assert.rejects(
@@ -147,6 +199,7 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
     );
     await link_target.reload();
     assert.equal(link_target.kakao_id, "1003");
+    assert.equal(link_target.profile_image_url, saved_image_url);
   });
 
   test("동일 Kakao 회원의 동시 로그인은 사용자와 기본 템플릿을 하나만 만든다", async () => {

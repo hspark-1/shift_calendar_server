@@ -308,11 +308,16 @@ export class KakaoService {
         await existing_email_user.save({ transaction });
         user = existing_email_user;
       } else {
+        const profile_image_path = identity.profile_image_url
+          ? URL.parse(identity.profile_image_url)?.pathname
+          : undefined;
         user = await User.create(
           {
             email: identity.email,
             name: identity.name,
-            profile_image_url: identity.profile_image_url,
+            profile_image_url: profile_image_path?.endsWith("default_profile.jpeg")
+              ? null
+              : identity.profile_image_url,
             kakao_id: identity.kakao_id,
             timezone: "Asia/Seoul",
           },
