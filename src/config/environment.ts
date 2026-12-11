@@ -338,6 +338,7 @@ export function validateEnvironment(): void {
   getBooleanEnvironmentVariable("PUSH_WORKER_ENABLED", false);
   getBooleanEnvironmentVariable("API_DOCS_ENABLED", false);
   getBooleanEnvironmentVariable("API_PAYLOAD_LOG_ENABLED", false);
+  getBooleanEnvironmentVariable("API_RAW_PAYLOAD_LOG_ENABLED", false);
   getBooleanEnvironmentVariable("ACCOUNT_DELETION_ENABLED", false);
   getBooleanEnvironmentVariable("ACCOUNT_DELETION_WORKER_ENABLED", false);
   validateGoogleAuthEnvironment();

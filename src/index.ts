@@ -15,6 +15,7 @@ import {
   validateProfileImageApiEnvironment,
 } from "./config/environment";
 import { requestContextMiddleware } from "./middlewares/requestContext";
+import { captureRawJsonRequest, logRawHttpPayload } from "./middlewares/rawHttpPayloadLog";
 import routes from "./routes";
 import { errorHandler } from "./middlewares/errorHandler";
 import { logError } from "./utils/logger";
@@ -36,6 +37,7 @@ const port = getPositiveIntegerEnvironmentVariable("PORT", 3000);
 const node_env = process.env.NODE_ENV || "development";
 const instance_name = process.env.INSTANCE_NAME ?? "unknown";
 const request_body_limit = process.env.REQUEST_BODY_LIMIT || "100kb";
+const raw_payload_log_enabled = process.env.API_RAW_PAYLOAD_LOG_ENABLED === "true";
 const trust_proxy_hops = getPositiveIntegerEnvironmentVariable(
   "TRUST_PROXY_HOPS",
   node_env === "production" ? 1 : 0,
@@ -59,6 +61,7 @@ app.use(
   })
 );
 app.use(requestContextMiddleware);
+if (raw_payload_log_enabled) app.use(logRawHttpPayload);
 
 // CORS 설정 (Flutter 앱 접속용)
 const default_allowed_origins =
@@ -135,7 +138,10 @@ const request_log_format =
     ? ':remote-addr [:date[clf]] ":method :safe-path HTTP/:http-version" :status :res[content-length] :response-time ms request_id=:request-id'
     : ":method :safe-path :status :response-time ms - :res[content-length] request_id=:request-id";
 app.use(morgan(request_log_format));
-app.use(express.json({ limit: request_body_limit }));
+app.use(express.json({
+  limit: request_body_limit,
+  verify: raw_payload_log_enabled ? captureRawJsonRequest : undefined,
+}));
 app.use(
   express.urlencoded({
     extended: true,

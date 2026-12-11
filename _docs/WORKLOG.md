@@ -2,6 +2,23 @@
 
 # 작업 일지
 
+## 2026-12-12 Stage·Center HTTP 원본 로그 배포
+
+- [DONE] (BE/Release 준비) Stage·Center 배포용 제품 변경을 검증했다.
+  - 목적 — 두 환경에서 허용된 요청·응답 원본을 요청 ID로 조회한다.
+  - 변경 및 영향 범위 — 공개 develop에 미들웨어·테스트·문서를 반영한다. 두 환경의 활성화 설정과 배포 검증은 비공개 배포 기록에서 관리한다.
+  - 검증·롤백 — 아래 HTTP 원본 수집 테스트 결과와 기능 플래그 중단 절차를 따른다.
+
+## 2026-12-12 HTTP 요청·응답 원본 수집
+
+- [DONE] (BE/Observability) 공통 미들웨어에서 요청·응답의 원본을 요청 ID로 대조할 수 있도록 구현했다.
+  - 목적 — Grafana에서 허용된 HTTP 본문의 실제 전송 내용을 확인한다.
+  - 변경 및 영향 범위 — 기본 비활성인 `API_RAW_PAYLOAD_LOG_ENABLED`를 추가했다. 활성화 시 `/api/v1` 완료 메타데이터와 푸시 수신 설정·근무 타입 수정의 허용된 UTF-8 본문을 `api_http_payload`로 출력한다. 본문별 상한은 2 KiB다. 기존 API 응답과 DB 스키마는 유지한다.
+  - 파일 — [공통 미들웨어](../src/middlewares/rawHttpPayloadLog.ts), [Express 등록](../src/index.ts), [환경 검증](../src/config/environment.ts), [.env 예시](../.env.example), [회귀 테스트](../test/rawHttpPayloadLog.test.cjs), [기록 범위와 조회 방법](PROJECT_CONTEXT.md#http-요청응답-원본-json-로그-adr-0071), [ADR-0071](DECISIONS.md#adr-0071--허용된-http-본문의-원본을-요청-id와-함께-기록한다).
+  - 검증 — TypeScript 빌드, 테스트 파일 문법 및 `git diff --check` 통과. 로컬 HTTP 신규 5건이 통과했다. 동시 요청의 원본 문자열, 인증 경로 제외, 중복 키·크기·압축·파싱 오류, 바이너리·스트림·304·HEAD, 기본 비활성과 로그 실패 시 정상 응답을 확인했다. `npm test`는 183 통과·19 건너뜀·3 실패였으며 Apple Stage SQL·운영 Compose·Portal 가이드 관련 실패 3건은 변경 전 HEAD에서도 재현됐다.
+  - 롤백 — `API_RAW_PAYLOAD_LOG_ENABLED=false`를 적용하고 API를 재생성한다. 이전 이벤트에는 Loki 보존 정책이 적용된다.
+  - 다음 — Stage·운영 활성화 및 Grafana 적재 확인은 이번 로컬 구현에 포함하지 않았다.
+
 ## 2026-12-12 휴대폰 인증·푸시·카카오 가입 통합 배포
 
 - [DONE] (BE/Release 준비) 인증 변경과 가입 완료 이후 푸시 등록 정책을 정리한다.

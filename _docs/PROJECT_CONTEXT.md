@@ -1154,6 +1154,20 @@ Grafana Explore에서 Loki를 선택하고 요청 시각을 포함하는 범위�
 
 첫 쿼리는 본문 이벤트를 찾고 두 번째 쿼리는 Morgan 접근 로그와 기존 오류 로그를 함께 찾는다. `request_id`는 JSON 필드이며 Loki 스트림 라벨에는 추가하지 않는다. 수집을 중단하려면 Stage 플래그를 `false`로 적용하고 API 컨테이너를 재생성한다. 이미 수집한 이벤트에는 기존 Loki 보존 정책을 적용한다.
 
+#### HTTP 요청·응답 원본 JSON 로그 (ADR-0071)
+
+- [`src/middlewares/rawHttpPayloadLog.ts`](../src/middlewares/rawHttpPayloadLog.ts)는 Express 요청 ID와 JSON 파서의 `verify`, `ServerResponse.end` 및 `finish`, 기존 근무 알람 검증기를 사용한다. `src/index.ts`에서 요청 ID를 만든 뒤 CORS·본문 파서·인증보다 먼저 설치한다. 기능을 켜면 완료된 `/api/v1` 요청의 메서드, 라우트 템플릿, HTTP 상태, 처리 시간, 응답 형식과 확인 가능한 바이트 수를 `event=api_http_payload`로 stdout에 출력한다. 라우트를 확인하기 전에 요청이 끝나면 `route`는 `null`일 수 있다.
+- 요청은 파싱 전 UTF-8 JSON, 응답은 Express가 최종 전송한 UTF-8 JSON을 각각 최대 2 KiB까지 검증한다. 허용한 스키마와 정확히 일치하는 본문은 공백과 키 순서를 포함해 문자열로 `request_body_raw`와 `response_body_raw`에 남긴다. 추가 필드, 중복 키, 파서가 재직렬화할 때 표현이 바뀌는 값, 유효하지 않은 JSON, 압축·초과 본문과 비JSON·스트림 본문은 `null`로 기록한다. HEAD·204·205·304의 응답 본문은 `null`, 바이트 수는 `0`이다. 응답 완료 전에 연결이 끊기면 이벤트를 남기지 않는다.
+- `GET/PUT /api/v1/users/me/push-preferences`는 `push_enabled`로만 구성된 PUT 요청, `push_enabled`와 서버 시각으로 구성된 성공 응답 및 허용된 고정 오류를 기록한다. `PUT /api/v1/shift-types/:shift_type_id`는 알람 필드만 포함한 요청과 허용된 고정 오류를 기록한다. 그 외 라우트는 메타데이터만 기록한다. 인증 값, 이메일·전화번호, 자유 입력, 쿼리 및 동적 경로 값은 원본 로그에 포함하지 않는다. `api_payload`, `phone_challenge_result` 및 앱 오류는 같은 요청 ID로 조회한다.
+- [`test/rawHttpPayloadLog.test.cjs`](../test/rawHttpPayloadLog.test.cjs)는 실제 Express 앱과 모의 사용자·서비스를 사용한다. `npm run build && node --test test/rawHttpPayloadLog.test.cjs`로 원본 문자열 일치와 제외 조건을 확인한다.
+- `API_RAW_PAYLOAD_LOG_ENABLED` 기본값은 `false`다. 활성화하려면 해당 API 프로세스에 `true`를 주입하고 재시작한다. Stage와 Center에서는 해당 환경의 배포 feature flag 정본을 사용한다. 수집을 중단할 때는 값을 `false`로 적용하고 API를 재생성한다. Loki에 적재된 이벤트는 대상 환경의 보존 정책을 따른다.
+
+Grafana Explore의 Stage Loki에서 응답 `X-Request-ID`와 요청 시간대를 확인한 뒤 조회한다.
+
+```logql
+{environment="staging"} | json | event="api_http_payload" | request_id="<요청 ID>"
+```
+
 ### 3.8 환경변수 표
 
 > 로컬·테스트에서는 `.env`와 프로세스 환경을 사용합니다. Stage·Center의 boolean feature flag 7개는 `deploy/config/feature-flags.{stage,production}.env`를 Git 정본으로 사용합니다.
@@ -1198,6 +1212,7 @@ Grafana Explore에서 Loki를 선택하고 요청 시각을 포함하는 범위�
 | `CORS_ALLOWED_ORIGINS`                | 쉼표로 구분한 정확한 허용 Origin 목록    | 환경별 기본 목록               |
 | `INSTANCE_NAME`                       | health/log에서 식별할 컨테이너 이름      | `unknown`                      |
 | `REQUEST_BODY_LIMIT`                  | JSON/form 요청 본문 최대 크기            | `100kb`                        |
+| `API_RAW_PAYLOAD_LOG_ENABLED`         | API 메타데이터 및 허용된 원본 JSON 기록   | `false`                        |
 | `AUTH_RATE_LIMIT_WINDOW_MS`           | 인증 요청 제한 구간                      | `60000`                        |
 | `AUTH_RATE_LIMIT_MAX`                 | 구간당 인스턴스별 인증 요청 최대 횟수    | `10`                           |
 | `PROFILE_IMAGE_STORAGE_ENDPOINT`      | S3 호환 endpoint, AWS S3는 생략          | 없음                           |
