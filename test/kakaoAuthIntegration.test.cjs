@@ -21,6 +21,7 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
   });
 } else {
   process.env.NODE_ENV = "test";
+  process.env.AUTH_RATE_LIMIT_MAX = "200";
   process.env.KAKAO_APP_ID = "1234";
   process.env.JWT_SECRET = "kakao-integration-access-secret";
   process.env.JWT_REFRESH_SECRET = "kakao-integration-refresh-secret";
@@ -114,14 +115,29 @@ if (process.env.RUN_KAKAO_AUTH_INTEGRATION !== "true") {
     assert.equal(typeof body.request_id, "string");
   });
 
-  test("카카오 신규 가입은 URL 경로의 default_profile.jpeg만 저장에서 제외한다", async () => {
+  test("카카오 신규 가입은 직접 URL과 카카오 썸네일의 기본 JPEG를 저장에서 제외한다", async () => {
     const image_base_url = "https://images.example.test";
+    const kakao_thumbnail_url = "http://img1.kakaocdn.net/thumb/R640x640.q70/";
+    const kakao_image_base_url = "http://t1.kakaocdn.net/account_images";
+    const default_jpeg_source = encodeURIComponent(`${kakao_image_base_url}/default_profile.jpeg`);
     const cases = [
       { image_url: `${image_base_url}/default_profile.jpeg`, is_default: true },
       {
         image_url: `${image_base_url}/kakao_default_profile.jpeg?size=640#preview`,
         is_default: true,
         legacy: true,
+      },
+      {
+        image_url: `${kakao_thumbnail_url}?fname=${default_jpeg_source}`,
+        is_default: true,
+      },
+      {
+        image_url: `${kakao_thumbnail_url}?fname=${encodeURIComponent(`${kakao_image_base_url}/default_profile.jpg`)}`,
+        is_default: false,
+      },
+      {
+        image_url: `${image_base_url}/thumb/R640x640.q70/?fname=${default_jpeg_source}`,
+        is_default: false,
       },
       { image_url: `${image_base_url}/default_profile.jpg`, is_default: false },
       {

@@ -399,7 +399,7 @@ curl -X POST http://localhost:3000/api/v1/auth/naver/token \
 
 운영 정본은 `POST /api/v1/auth/kakao/token`입니다. 서버는 Kakao token info의 `app_id`가 환경별 `KAKAO_APP_ID`와 같은지 확인하고 token info와 `user/me`의 회원번호를 교차 검증한 뒤에만 DB transaction을 시작합니다.
 
-신규 카카오 사용자의 프로필 이미지 URL 경로가 `default_profile.jpeg`로 끝나면 `profile_image_url`은 DB와 로그인 응답에서 `null`입니다. 쿼리와 프래그먼트는 판별에서 제외하며, SDK와 Web 로그인에 동일하게 적용합니다.
+신규 카카오 사용자의 프로필 이미지 URL 경로가 `default_profile.jpeg`로 끝나면 `profile_image_url`은 DB와 로그인 응답에서 `null`입니다. `img1.kakaocdn.net/thumb/` 썸네일 주소는 `fname`에 있는 원본 URL 경로에도 같은 조건을 적용합니다. SDK와 Web 로그인에 동일하게 적용합니다.
 
 ### 1. Deprecated 카카오 Web 로그인 (Authorization Code)
 

@@ -2,6 +2,14 @@
 
 # 작업 일지
 
+## 2026-12-14 카카오 CDN 기본 프로필 이미지 제외
+
+- [DONE] (BE/Auth) 카카오 CDN 썸네일의 원본 이미지 경로에 기존 `default_profile.jpeg` 규칙을 적용했다.
+  - 목적 — 카카오 기본 이미지 주소가 `fname`으로 감싸져 있어도 앱의 기본 아바타가 표시되게 한다.
+  - 변경 및 영향 범위 — 신규 가입에서 `img1.kakaocdn.net/thumb/` 주소의 `fname`을 URL로 파싱해 원본 경로가 `default_profile.jpeg`로 끝나면 DB와 로그인 응답에 `null`을 사용한다. 다른 확장자의 URL과 기존 계정의 사진은 보존한다. [가입 서비스](../src/services/kakaoService.ts), [ADR-0070](DECISIONS.md#adr-0070--카카오-기본-프로필-이미지를-신규-계정에-저장하지-않는다)
+  - 검증 — 변경 전 같은 썸네일 주소가 응답에 남는 현상을 재현했다. 변경 후 타입스크립트 빌드, 인증·이미지 단위 테스트 44건, 격리 PostgreSQL 16 및 로컬 HTTP 카카오 통합 테스트 7건을 통과했다. 회귀 사례 추가로 늘어난 요청 수에 맞춰 통합 테스트 프로세스의 인증 요청 한도를 설정했다. [카카오 통합 테스트](../test/kakaoAuthIntegration.test.cjs)
+  - 롤백 — `fname` 판별과 해당 테스트·문서 변경을 되돌린다. DB 마이그레이션은 필요 없다.
+
 ## 2026-12-12 Grafana API 요청의 사용자 UUID 검색
 
 - [DONE] (BE/Observability) 인증된 요청자의 사용자 UUID를 기록하는 제품 변경을 검증했다.

@@ -155,6 +155,25 @@ function buildDisplayName(profile: KakaoUserProfile): string {
   return "카카오 사용자";
 }
 
+function isDefaultKakaoProfileImage(profile_image_url?: string): boolean {
+  if (!profile_image_url) return false;
+  const image_url = URL.parse(profile_image_url);
+  if (!image_url) return false;
+
+  const default_image_suffix = "default_profile.jpeg";
+  if (image_url.pathname.endsWith(default_image_suffix)) return true;
+
+  if (
+    image_url.hostname !== "img1.kakaocdn.net" ||
+    !image_url.pathname.startsWith("/thumb/")
+  ) {
+    return false;
+  }
+
+  const source_url = URL.parse(image_url.searchParams.get("fname") ?? "");
+  return source_url?.pathname.endsWith(default_image_suffix) ?? false;
+}
+
 export class KakaoService {
   private readonly http_client: Pick<AxiosInstance, "get">;
 
@@ -308,14 +327,11 @@ export class KakaoService {
         await existing_email_user.save({ transaction });
         user = existing_email_user;
       } else {
-        const profile_image_path = identity.profile_image_url
-          ? URL.parse(identity.profile_image_url)?.pathname
-          : undefined;
         user = await User.create(
           {
             email: identity.email,
             name: identity.name,
-            profile_image_url: profile_image_path?.endsWith("default_profile.jpeg")
+            profile_image_url: isDefaultKakaoProfileImage(identity.profile_image_url)
               ? null
               : identity.profile_image_url,
             kakao_id: identity.kakao_id,

@@ -330,7 +330,7 @@ Flutter Kakao SDK Access Token
 
 - `KAKAO_APP_ID`는 API 시작 전에 양의 숫자 문자열로 검증하며 Stage와 Production은 서로 다른 Kakao 앱을 사용합니다.
 - token info와 user info는 각각 5초 timeout을 적용하고, 앱·회원번호 검증 전에는 DB에 접근하지 않습니다.
-- **Behavior change (ADR-0070)** 카카오 신규 사용자 생성 시 선택된 프로필 이미지 URL의 경로가 `default_profile.jpeg`로 끝나면 `users.profile_image_url`은 `null`로 저장합니다. URL의 쿼리와 프래그먼트는 판별에서 제외하며 기존 계정의 저장 사진은 보존합니다.
+- **Behavior change (ADR-0070)** 카카오 신규 사용자 생성 시 프로필 이미지 URL 경로가 `default_profile.jpeg`로 끝나면 `users.profile_image_url`을 `null`로 저장하고 로그인 응답에도 `null`을 반환합니다. `img1.kakaocdn.net/thumb/` 썸네일 주소는 `fname`의 원본 URL 경로에도 같은 조건을 적용합니다. 기존 계정의 저장 사진은 보존합니다.
 - 기존 이메일 계정의 `kakao_id`가 비어 있으면 자동 연결하지만 다른 Kakao ID가 있으면 `KAKAO_ACCOUNT_CONFLICT`로 거부합니다.
 - `/auth/kakao` Web authorization-code 경로는 1차 배포의 7일 무사용 관찰 동안만 유지하는 deprecated endpoint입니다.
 - Kakao Admin Key는 `KAKAO_ADMIN_KEY_FILE=/run/secrets/kakao_admin_key`로 탈퇴 worker에만 mount합니다.
