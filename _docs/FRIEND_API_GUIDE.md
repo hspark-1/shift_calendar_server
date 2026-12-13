@@ -359,6 +359,9 @@ Content-Type: application/json
 |------|------|------|------|
 | `addressee_user_id` | uuid | Y | 요청 받을 사용자 ID |
 | `message` | string | N | 메시지 (최대 200자) |
+| `invite_token` | string | N | 공유 링크에서만 전달한다. 링크의 초대자가 `addressee_user_id`와 일치해야 한다. |
+
+공유 링크를 발급하거나 조회하면 친구 요청과 알림 없이 초대 화면만 준비된다. 수신자가 요청 버튼을 누른 뒤 이 API를 사용한다. [공유 초대 API와 오류](INVITATION_LINKS_GUIDE.md#api-계약).
 
 #### Response
 

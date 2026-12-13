@@ -3,6 +3,8 @@ import { validationResult } from "express-validator";
 import * as friendService from "../services/friendService";
 import { FriendErrorCodes } from "../services/friendService";
 import { logError } from "../utils/logger";
+import { InvitationError } from "../services/invitationStore";
+import { logInvitationEvent, sendInvitationError } from "./invitationController";
 
 // 인증된 요청 타입
 interface AuthenticatedRequest extends Request {
@@ -280,6 +282,7 @@ export async function sendFriendRequest(
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> {
+  const has_invite_token = req.body?.invite_token !== undefined;
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -289,26 +292,38 @@ export async function sendFriendRequest(
           code: "VALIDATION_ERROR",
           message: "입력값 검증에 실패했습니다.",
         },
-        errors: errors.array(),
+        errors: has_invite_token
+          ? errors.array().map((error) => ({ field: "path" in error ? error.path : undefined, message: error.msg }))
+          : errors.array(),
+        ...(has_invite_token ? { request_id: req.request_id } : {}),
       });
       return;
     }
 
     const requester_user_id = req.user!.user_id;
-    const { addressee_user_id, message } = req.body;
+    const { addressee_user_id, message, invite_token } = req.body;
 
     const result = await friendService.sendFriendRequest(
       requester_user_id,
       addressee_user_id,
-      message
+      message,
+      invite_token
     );
+    const { invitation_id, ...data } = result;
+    if (invitation_id) {
+      logInvitationEvent(req, "invitation_friend_requested", { invitation_id, invite_type: "FRIEND_INVITE" });
+    }
 
     res.status(201).json({
       success: true,
-      data: result,
+      data,
       message: "친구 요청을 보냈습니다.",
     });
   } catch (error) {
+    if (error instanceof InvitationError) {
+      sendInvitationError(req, res, error);
+      return;
+    }
     handleError(res, error, req.request_id);
   }
 }
