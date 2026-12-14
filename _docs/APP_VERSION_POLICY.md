@@ -1,5 +1,22 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## Android 직접 배포 APK 1.4.0 (내부 빌드11) (2026-12-14)
+
+Android 설정의 앱 업데이트에서 1.4.0을 내려받을 수 있도록 공개 APK를 최신 대상으로 등록한다. 공개 전체 GET과 로컬 출시 원본의 바이트 일치, ZIP CRC, 패키지와 내부 빌드 번호, 이전 APK와 동일한 단일 v2 서명을 확인했다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.4.0.md).
+
+| 채널/항목 | 값 |
+|---|---|
+| iOS 최소 / Android Play 최소 | 3 / 2 |
+| Android direct 최소 / 최신 호환 | 3 / 3 |
+| APK 버전 / 내부 번호 / 표시 번호 | 1.4.0 / 11 / 1 |
+| APK URL | `https://www.shiftmate.co.kr/download/ShiftMate-1.4.0-11-android.apk` |
+| APK 크기 | 66167950 |
+| APK SHA-256 | `c97e7f1f59132a7deda8ab7deb4ac7e5ca5d23bbde1f1296f28c84369e914cb9` |
+| APK 패키지 | `com.hspark.shiftmate` |
+| APK signer SHA-256 | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
+
+공개 1.4.0 앱은 호환 번호 3으로 빌드됐다. 최소 4는 현재 최신 앱을 업데이트 화면에 가두므로, 호환 4 이상의 신규 앱이 해당 채널에 공개된 뒤 적용할 수 있다. 호환 3인 기존 Android 빌드 10은 설정에서 빌드 11로 업데이트할 수 있다. 긴급 롤백은 직전 빌드 10 정책을 복구한다. [검증 기록](WORKLOG.md).
+
 ## Android 직접 배포 APK 1.3.1 (내부 빌드10) (2026-12-08)
 
 사용자 요청에 따라 최신 APK를 갱신한다. 공식 URL의 HEAD200 및 전체 GET 파일을 로컬 APK와 바이트 단위 대조하고 ZIP CRC, manifest, 단일 v2 서명을 재검증했다. 실제 versionCode10과 표시 번호1은 기존 계약대로 분리한다. 기존 API 호환 번호 및 iOS/Play 정책은 유지한다. **2026-12-08 02:44:50 KST Stage·운영 배포 완료**. 양 환경의 실제 정책 응답과 전체 APK 메타데이터/health/readiness/cache ready를 검증했다.

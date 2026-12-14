@@ -1,5 +1,10 @@
 # 프로젝트 컨텍스트
 
+## Android 직접 배포 APK 1.4.0 (내부 빌드11) (2026-12-14)
+
+- Android APK 채널의 최신 대상은 1.4.0, 내부 번호 11, 표시 번호 1이다. 공개 APK를 출시 원본·manifest·단일 v2 서명과 대조했다.
+- 공개 1.4.0의 실제 호환 번호가 3이므로 APK의 최소·최신은 3을 적용한다. iOS 최소 3, Play 최소 2다. Android 설정의 앱 업데이트는 더 높은 versionCode로 업데이트를 안내한다. 호환 4 강제 적용에는 호환 4 이상 출시본이 필요하다. [앱 업데이트 정책](APP_VERSION_POLICY.md#android-직접-배포-apk-140-내부-빌드11-2026-12-14).
+
 ## 휴대폰 인증·미완료 푸시 리뷰 후속 (2026-12-12, ADR-0069)
 
 - 챌린지의 공통 인증 제한도 `phone_challenge_result`에 `source=auth_rate_limit`, `AUTH_RATE_LIMIT_EXCEEDED`, 응답 Retry-After, request_id를 남긴다. 인증 전이라 request_body는 null이며 번호/fingerprint를 만들지 않는다. 기존 서비스 결과는 `source=controller`; 제한량·응답은 변경하지 않는다.

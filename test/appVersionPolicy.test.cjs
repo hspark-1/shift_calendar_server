@@ -12,17 +12,17 @@ const { requestContextMiddleware } = require("../dist/middlewares/requestContext
 
 const original_policies = policy_config.app_version_policies;
 const original_apk_policy = policy_config.android_apk_version_policy;
-// 2026-12-08 공개 파일 전체 GET/서명 검사로 확정한 정책.
+// 2026-12-14 공개 파일 전체 GET/서명 검사로 확정한 정책.
 const released_apk_settings = Object.freeze({
   minimum_compatibility_version: 3,
   latest_compatibility_version: 3,
-  latest_version: "1.3.1",
-  latest_build_number: 10,
+  latest_version: "1.4.0",
+  latest_build_number: 11,
   latest_release_build_number: 1,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.3.1-10-android.apk",
-  apk_size_bytes: 65954710,
-  apk_sha256: "087bf2750a99d8387bad7422db2624f863fe585d9dfc33f1363340b7b406dcc3",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.4.0-11-android.apk",
+  apk_size_bytes: 66167950,
+  apk_sha256: "c97e7f1f59132a7deda8ab7deb4ac7e5ca5d23bbde1f1296f28c84369e914cb9",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
@@ -306,7 +306,7 @@ test("생성된 OpenAPI는 무인증·오류 DTO·캐시 및 추적 헤더 계�
         assert.match(apk_settings[field], new RegExp(available.properties[field].pattern));
       }
       assert.deepEqual(success_content.examples.directNone.value.data, apkResponse(none_settings));
-      assert.deepEqual(success_content.examples.directApk.value.data, apkResponse(apk_settings));
+      assert.deepEqual(success_content.examples.directApk.value.data, apkResponse(released_apk_settings));
       assert.deepEqual(success_content.examples.legacyIOS.value.data, legacy_expected.IOS);
       assert.deepEqual(success_content.examples.legacyANDROID.value.data, legacy_expected.ANDROID);
     }, docs_app);
@@ -363,7 +363,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응
   }
 });
 
-test("Android 직접 배포 정본은 공개 빌드10·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 공개 빌드11·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
