@@ -5,6 +5,17 @@
 - Android APK 채널의 최신 대상은 1.4.0, 내부 번호 11, 표시 번호 1이다. 공개 APK를 출시 원본·manifest·단일 v2 서명과 대조했다.
 - 공개 1.4.0의 실제 호환 번호가 3이므로 APK의 최소·최신은 3을 적용한다. iOS 최소 3, Play 최소 2다. Android 설정의 앱 업데이트는 더 높은 versionCode로 업데이트를 안내한다. 호환 4 강제 적용에는 호환 4 이상 출시본이 필요하다. [앱 업데이트 정책](APP_VERSION_POLICY.md#android-직접-배포-apk-140-내부-빌드11-2026-12-14).
 
+## 카카오톡 친구·그룹 공유 초대
+
+- 요청 흐름은 가입 완료 JWT → 초대 라우트와 입력 검증 → 초대 컨트롤러 → 초대 서비스와 PostgreSQL이다. 공유용 토큰은 발급 응답에서 제공하며 DB에는 SHA-256 해시만 저장한다. 발급·조회·웹 진입에는 친구 요청과 사용 이력이 생기지 않는다.
+- **Behavior change** 유효한 공유 링크를 통한 그룹 가입은 비친구에게도 열린다. 지정 사용자 초대에는 기존 친구 조건을 적용한다. 그룹 행 잠금과 기존 정원을 공통 사용하고 친구 캘린더 ACL과 그룹 공개 룰은 기존 판정을 따른다. [상세 계약과 운영](INVITATION_LINKS_GUIDE.md).
+- [초대 설정](../src/config/invitations.ts)은 기존 환경 변수 유틸리티에 의존한다. `INVITATION_LINKS_ENABLED=true`인 API에 HTTPS origin·TTL·작업별 제한과 플랫폼 파일 값을 정의할 때 사용한다.
+- [초대 라우트](../src/routes/invitationRoutes.ts)와 [컨트롤러](../src/controllers/invitationController.ts)는 Express와 `express-validator`를 사용한다. Flutter는 가입 완료 후 `POST /api/v1/invitations/resolve`에 본문으로 `invite_token`을 전달한다.
+- [초대 서비스](../src/services/invitationService.ts)와 [공통 DB 접근](../src/services/invitationStore.ts)은 공유 링크 정책과 사용 이력·분당 한도를 담당한다. Sequelize와 기존 친구·그룹·사용자 모델을 사용한다. 친구 요청 또는 그룹 가입 시 결과와 차감을 같은 PostgreSQL transaction에 기록한다.
+- [웹 라우트](../src/routes/invitationWebRoutes.ts)는 기존 앱 버전 정책과 관리자가 제공한 플랫폼 식별값에 의존한다. `GET /invite/{token}`과 `/.well-known` 연결 파일을 응답한다. [Nginx 예시](app_store_web/invitation-locations.conf.example)는 기존 HTTPS 가상 호스트에 경로를 연결하고 초대 URI 로그를 막는 데 사용한다.
+- [증분 SQL](../migrations/add_invitation_links.sql)은 기존 `users`, `friend_requests`, `groups`, `group_members` 위에 링크·사용 이력·분당 한도와 그룹 폐기 트리거를 추가한다. DB 백업 후 수동으로 파일 전체를 실행한다. [OpenAPI](../src/openapi/invitationOpenApi.json)의 계약은 통합 Swagger에서 조회할 수 있다.
+- [통합 테스트](../test/invitationIntegration.test.cjs)는 PostgreSQL 16 전용 임시 DB와 Express/JWT를 사용한다. 실행은 `npm run test:invitation-integration`이며 지정 포트 55439의 테스트 DB를 초기화한다.
+
 ## 휴대폰 인증·미완료 푸시 리뷰 후속 (2026-12-12, ADR-0069)
 
 - 챌린지의 공통 인증 제한도 `phone_challenge_result`에 `source=auth_rate_limit`, `AUTH_RATE_LIMIT_EXCEEDED`, 응답 Retry-After, request_id를 남긴다. 인증 전이라 request_body는 null이며 번호/fingerprint를 만들지 않는다. 기존 서비스 결과는 `source=controller`; 제한량·응답은 변경하지 않는다.

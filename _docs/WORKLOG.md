@@ -32,6 +32,77 @@
   - 영향 및 롤백 — Android APK 채널의 최신 출시 메타데이터 변경이다. 장애 시 빌드 10 정책을 다시 적용한다. [정책 문서](APP_VERSION_POLICY.md#android-직접-배포-apk-140-내부-빌드11-2026-12-14).
 - [TODO] (Release) Stage·운영에 반영해 세 채널 정책과 readiness를 인수한다. 최소 호환 4는 호환 4인 출시본 공개 뒤 재검토한다.
 
+## 2026-12-14 카카오톡 친구·그룹 초대 서버 작업 계획
+
+- [DONE] (BE/설계) 기획서 v1.0을 서버 코드·DDL·도면과 대조해 구현 범위와 순서를 정리했다.
+  - 목적 — 전화번호 없이 친구를 요청하고, 개인·단체 채팅방에서 공유한 한 개의 링크로 여러 사용자가 그룹에 참여하도록 한다.
+  - 변경 및 검증 — 아래 계획에 API 계약 초안, DB 및 운영 영향, 검증·롤백 조건을 기록했다. `develop`의 서버 소스와 `migrations/final_schema.sql`, `schema.drawio`, `visibility_flow.drawio`를 확인했다. 제품 코드·DB·배포 설정은 적용 전이다.
+  - 롤백 — 이 작업 일지 항목을 되돌리면 된다.
+
+### [DONE] (BE/Web) 친구·그룹 초대 링크 구현
+
+- 목적 및 변경 — 발급·조회·그룹 참여·폐기와 기존 친구 요청 연동을 구현했다. 친구 요청은 수신자가 명시적으로 보내며, DB에는 링크 원문이 저장되지 않는다. 공유 링크로만 비친구 그룹 가입을 허용하고 기존 지정 초대·그룹 정원·캘린더 공개 정책을 적용한다.
+- 영향 범위 — 증분 SQL 1개, 신규 API와 공개 웹 3개 경로, 기존 친구 요청·그룹 가입 서비스, OpenAPI·환경 예시·DB 도면. 기능 플래그 기본값은 `false`다. [서버 가이드](INVITATION_LINKS_GUIDE.md) · [ADR-0074](DECISIONS.md#adr-0074--공유-초대-링크와-지정-사용자-초대의-권한-경계).
+- 검증 — TypeScript 빌드, 폐기 가능한 PostgreSQL 16의 실제 HTTP 통합 9건, 로컬 Nginx 구문 검사 통과. 증분 SQL 2회 적용, 친구 요청·알림 롤백, 다인 참여 및 경합, 사용량·정원, 권한 회수·탈퇴, 로그 마스킹과 양 플랫폼 연결 파일의 직접 응답을 확인했다. 공개 develop 전체 회귀는 184건 통과·20건 건너뜀·3건 실패였다. Apple Stage migration 파일·운영 Compose 파일·Portal 가이드 관련 실패 3건은 별도 변경 전 HEAD에서 동일하게 재현됐다.
+- 롤백 — `INVITATION_LINKS_ENABLED=false`로 노출을 중단하고, 필요 시 이전 이미지와 Nginx 설정을 복원한다. 증분 테이블과 기존에 생성된 친구 요청·그룹 멤버십은 보존한다.
+
+- [TODO] (Release) 운영 도메인 확정 후 Stage·운영 DB migration과 Nginx 연결을 적용한다. 출시 서명·플랫폼 파일·카카오 메시지에서의 iOS/Android 실행과 설치 경로를 실제 기기에서 인수한다. 이 작업에서 운영 설정이나 콘솔은 변경하지 않았다.
+
+아래는 구현 전 검토 기록이다. 실제 API·운영 계약은 위 서버 가이드를 따른다.
+
+#### 1. 구현 전에 확정할 정책
+
+| 항목 | 현재 서버에서 확인한 사실 | 구현안 |
+|---|---|---|
+| 비친구 그룹 가입 | 지정 사용자 초대는 발급·수락 모두 친구 관계를 확인한다. 발급 권한은 현재 `OWNER`·`ADMIN`이다. | 기획의 단체방 사용 사례를 위해 유효한 **공유 링크에서만** 비친구 직접 가입을 허용하는 안을 우선 검토한다. 승인되면 가입 후 기존 그룹 공개 규칙에 따라 비친구 간 근무표가 보일 수 있다. 개인 일정에는 기존 친구·레벨·비공개 규칙을 적용한다. 지정 사용자 초대에는 기존 조건을 적용한다. |
+| 그룹 사전 승인·표시 | 그룹에는 가입 승인 요청, 그룹 이미지 및 소개 필드가 없다. 기존 지정 초대는 초대받은 사람의 수락으로 가입된다. | 1차는 사용자 참여 확인 후 `MEMBER` 가입을 기준으로 한다. 관리자 승인이나 그룹 이미지·소개가 필수로 확정되면 스키마와 별도 흐름을 산정한다. |
+| 친구 요청 차단 | `can_view=false`는 캘린더 열람 제한이다. 확인한 친구 요청 경로에는 사용자 차단 검사나 일반 사용자 차단 모델이 없다. 게시판 차단은 게시판 도메인에 속한다. | 기획의 차단 예외에는 적용할 별도 정책과 데이터 출처가 필요하다. 기존 캘린더 ACL과 게시판 차단의 의미를 보존한다. |
+| 링크 수명과 한도 | 기존 그룹 상한은 `GROUP_MEMBER_LIMIT` 기본 20명이다. 기존 지정 초대 TTL은 기본 7일이다. | 기획의 초기값인 친구 30일·30회, 그룹 7일·30회를 링크별 기본값 후보로 둔다. 그룹 정원은 기존 설정을 그대로 사용한다. |
+| 반복 클릭 및 기존 대기 초대 | 친구 요청은 양방향 중복 대기를 막고, 그룹 지정 초대는 그룹·수신자별 활성 대기 1건을 보장한다. | 같은 링크로 요청·가입이 이미 완료된 경우 현재 상태를 돌려준다. 멤버 제거 후에는 같은 링크로 재가입을 허용하지 않는 안을 검토한다. 같은 그룹에 수락 가능한 지정 초대가 있다면 기존 수락 흐름을 우선 연결하고 공유 링크는 차감하지 않는 안을 검토한다. |
+
+관련 근거 [친구 서비스](../src/services/friendService.ts#L355), [그룹 권한·상한](../src/services/groupService.ts#L153), [지정 초대 수락](../src/services/groupService.ts#L989), [그룹 모델](../src/models/Group.ts), [그룹 캘린더 공개 정책](GROUP_API_GUIDE.md#그룹-레벨0-기본-열람-2026-11-12-behavior-change), [DDL](../migrations/final_schema.sql).
+
+#### 2. 공통 API와 증분 DB 설계
+
+API는 JWT 및 가입 프로필 완료 게이트 뒤에 등록하고 `express-validator`로 본문·UUID·토큰 형식을 검증한다. 신규 응답은 기존 `success/data` 또는 `success/error`와 `request_id` 계약을 따른다. 웹 공개 경로 `/invite/{token}`은 초대를 여는 진입점으로 유지한다. 아래 API 초안에서는 Express·프록시 접근 로그에 경로가 남는 점을 고려해 조회·수락의 토큰을 JSON 본문에 담는다.
+
+| API 초안 | 동작과 응답 |
+|---|---|
+| `POST /api/v1/invitations` | `invite_type`과 그룹일 때 `group_id`를 받는다. 발급 권한을 확인하고 `201`에 `invitation_id`, `invite_type`, `invite_token`, `invite_url`, `expires_at`, 템플릿용 초대자·그룹 이름을 반환한다. 원문 토큰은 발급 응답에서 제공한다. |
+| `POST /api/v1/invitations/resolve` | `{ "invite_token": "…" }`으로 조회한다. 친구는 `addressee_user_id`, 이름, 기존 인증 방식으로 내려받는 사진 URL, 본인·친구·수신 대기·발신 대기·요청 가능 상태를 반환한다. 그룹은 ID·이름·초대자 이름·활성 인원수·가입 상태를 반환한다. 조회나 카카오 링크 미리보기는 사용량을 차감하지 않는다. |
+| `POST /api/v1/friend-requests` | 기존 `addressee_user_id`·`message` 계약에 `invite_token`을 선택적으로 추가한다. 토큰의 유형과 초대자 ID가 요청 대상과 일치해야 한다. 기존 친구 요청·수락·알림 및 토큰 없는 호출의 상태 코드와 응답을 유지한다. |
+| `POST /api/v1/invitations/accept` | `{ "invite_token": "…" }`으로 그룹 참여를 확인한다. 승인된 정책과 현재 권한을 적용한다. 신규 참여와 이미 참여한 상태를 구분해 그룹 ID와 현재 상태를 반환한다. |
+| `DELETE /api/v1/invitations/:invitation_id` | 발급자만 링크를 폐기하는 안을 기본으로 한다. 재호출에도 같은 폐기 상태를 반환한다. 그룹 `OWNER`의 타인 링크 개별 폐기 권한은 정책 확정 항목이다. |
+
+- 조회 결과에는 화면에 필요한 정보만 포함한다. 비회원 웹에도 쓸 수 있는 공통 안내와 별도로, 인증 API만 프로필·그룹 정보를 반환한다. 가입 전 그룹 멤버 목록, 개인 일정, 근무표, 전화번호·이메일은 반환 범위에서 제외한다.
+- 새 오류 계약은 미존재 `404`, 만료·폐기 `410`, 권한 상실·대상 불일치 `403`, 링크 사용량 초과 `409`, 요청 한도 `429`와 `Retry-After`를 기준으로 한다. 그룹 정원은 기존 `GROUP_MEMBER_LIMIT_REACHED`를 사용한다. 기존 친구 오류와 그룹 권한·삭제 오류를 우선 재사용하며 정확한 응답 및 오류 우선순위는 OpenAPI에 고정한다.
+- 증분 migration으로 `invitations`와 `invitation_redemptions`를 추가한다. UUID·`timestamptz`를 사용한다. 링크는 32바이트 난수의 URL-safe 토큰으로 발급하고 SHA-256 해시만 저장한다. 토큰 해시 UNIQUE, 유형과 `group_id` 조합 CHECK, `0 <= used_count <= max_uses`, `(invitation_id, redeemed_by_user_id)` UNIQUE와 FK·정리용 인덱스를 둔다. 친구 관계 성립 지표를 계산할 때는 사용 이력과 실제 `friend_requests.request_id`를 연결해 발급·요청·수락을 구분한다.
+- 신규 모듈은 라우트에서 인증·검증, 컨트롤러에서 응답·오류 매핑, 서비스에서 초대 정책·트랜잭션, Sequelize 모델에서 저장 구조를 담당한다. `src/routes/index.ts`, `src/models/index.ts`, `src/openapi.ts`, 친구 API 문서와 `final_schema.sql`·DB 도면을 함께 갱신한다. URL origin·TTL·한도·활성화 설정은 기존 시작 시 환경검증을 사용하고 Stage·운영 발급 도메인과 데이터 저장소를 분리한다.
+
+관련 근거 [기존 친구 라우트](../src/routes/friendRoutes.ts#L97), [인증 라우터 등록](../src/routes/index.ts), [가입 완료 게이트](../src/middlewares/profileSetup.ts), [Swagger 구성](../src/openapi.ts).
+
+#### 3. 도메인 연동과 동시성 검증
+
+- **친구** — `sendFriendRequest`의 기존 트랜잭션이 초대 검증·차감과 연결되게 한다. 정렬된 사용자 쌍 advisory lock, 양방향 대기 검사, 친구 요청 및 알림·푸시 작업 저장을 재사용한다. 신규 `PENDING` 생성과 첫 사용 이력·카운터 갱신은 모두 함께 커밋한다. 친구 관계는 기존 수락 DB 트리거에서 생성된다.
+- **그룹** — 기존 지정 초대 수락과 공유 링크 수락이 동일한 그룹 행 잠금·활성 멤버 UNIQUE·정원 확인·멤버 추가 로직을 사용하도록 한다. 참여 직전 링크와 발급자의 활성 계정·현재 `OWNER` 또는 `ADMIN` 역할·그룹 상태를 다시 읽는다. 그룹 행과 링크 행 경합을 직렬화하고 그룹 가입·사용 이력·카운터를 한 트랜잭션으로 커밋한다. 실패와 중복 재시도에는 추가 차감이 없다. 서로 다른 링크가 마지막 한 자리를 놓고 경합해도 한 명만 가입해야 한다.
+- **무효화·탈퇴** — 그룹 삭제나 발급 권한 상실 시 대상 링크를 폐기하는 경로를 기존 서비스에 연결하고 조회·수락 시 현재 권한도 확인한다. 계정이 `DELETION_PENDING`이 되는 시점부터 발급자의 링크 사용을 막고 물리 삭제 시 사용자와 연결된 이력·링크를 개인정보 정책에 맞춰 정리한다. 사용자가 탈퇴해 이력이 제거되더라도 이미 사용한 링크 한도는 복구하지 않는 안을 검토한다. 탈퇴 워커의 소유 그룹 승계·삭제와 신규 수락의 잠금 경합, 신규 FK가 워커를 차단하지 않는지 검증한다.
+
+관련 근거 [친구 요청 트랜잭션](../src/services/friendService.ts#L355), [그룹 트랜잭션](../src/services/groupService.ts#L1019), [탈퇴 상태 전환 및 삭제](../src/services/accountDeletionService.ts), [일정 공개 흐름](../visibility_flow.drawio).
+
+#### 4. 공개 웹·관측과 앱 인수
+
+- `/invite/{token}`은 공통 앱 열기·설치 안내와 필요 시 최소한의 링크 유효 상태만 제공한다. iOS App Store와 Android APK 설치 안내를 연결하며 설치 후 카카오 메시지를 다시 누르도록 안내한다. 최신 APK는 기존 `GET /api/v1/app/version-policy?platform=ANDROID&update_channel=APK` 또는 같은 출시 정본에서 얻고 `/download/`의 APK 제공 경로를 재사용한다. 실제 `/download` 페이지 유무와 Nginx 경로 우선순위는 Stage 배포 전에 확인한다. 카카오 템플릿 이미지 두 장은 개인정보가 없는 정적 파일로 `/assets/kakao/`에서 제공한다. [APK 정책](APP_VERSION_POLICY.md#android-직접-배포-채널-v2-2026-12-06), [APK URL·서명 정본](../src/config/appVersionPolicy.ts#L61).
+- 카카오 콘솔에서 Android 자체 HTTPS 스토어 URL 등록과 실제 버튼 동작을 확인한다. 미설치 단말의 자체 APK 안내 전환이 성립하지 않으면 모바일 웹 링크를 사용하고 Android App Links와 웹의 앱 열기 버튼으로 연결하는 경로를 실기기로 검증한다. iOS Universal Links와 Android App Links에 필요한 `.well-known` JSON을 HTTPS에서 리다이렉트 없이 제공한다. 실제 APK 서명 인증서·패키지명, iOS Team ID·Bundle ID는 출시 산출물과 대조한다. [카카오 템플릿 링크 설정](https://developers.kakao.com/docs/ko/message-template/custom), [Android 도메인 연결](https://developer.android.com/training/app-links/configure-assetlinks), [Apple Associated Domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+- 초대 페이지는 `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`를 적용하고 외부 추적 스크립트를 배제한다. 발급·조회·수락에는 여러 인스턴스에서 공유하는 요청 제한을 적용한다. Express·Nginx 접근/오류 로그와 Loki에 토큰이 포함된 URL·본문·오류 세부가 들어가지 않도록 확인한다. 새 요청 검증이나 JSON 파싱 오류에도 입력값을 그대로 반환하거나 기록하지 않도록 한다. [Express 접근 로그](../src/index.ts#L120), [공통 본문 로그](PROJECT_CONTEXT.md#http-요청응답-원본-json-로그-adr-0071).
+- Grafana에는 토큰 없이 `request_id`, `invitation_id`, 유형, 작업 결과·오류 코드로 발급·웹 진입·조회·친구 요청·친구 수락·그룹 가입을 집계한다. 첫 배포는 서버가 직접 확인한 이벤트를 기준으로 하고, 실제 카카오 공유 완료 집계가 필요해지면 별도 웹훅의 인증·멱등·응답시간을 검증한다. [카카오 공유 Flutter 가이드](https://developers.kakao.com/docs/ko/kakaotalk-share/flutter-link), [카카오 공유 웹훅](https://developers.kakao.com/docs/ko/kakaotalk-share/callback).
+
+#### 5. 검증과 배포 순서
+
+1. **병렬 착수 가능** — 그룹 정책·API 초안 합의와 카카오 콘솔·서명 APK 실기기 링크 검증을 진행한다. Flutter에 요청·응답, 가입 완료 후 `resolve` 재호출, 설치 후 메시지 재클릭 계약을 인계한다.
+2. **서버 구현 및 테스트** — 증분 SQL과 공통 API → 친구·그룹 연동 → 탈퇴·권한 회수 → 웹·로그 순으로 구현한다. 격리 PostgreSQL과 실제 Express/JWT에서 만료·폐기·대상 변조·본인·중복·탈퇴·권한 상실·그룹 삭제·동시 마지막 자리·알림 실패 롤백·환경 간 토큰 거절을 확인한다. 기존 전화번호 친구 요청, 지정 초대, 공개 ACL을 회귀 검증하고 빌드·전체 테스트·OpenAPI를 확인한다.
+3. **Stage → 운영** — DB 백업 후 증분 SQL을 수동 적용하고 API·웹을 신규 앱보다 먼저 배포한다. Stage에서 구버전 앱, App Store·서명 APK 설치, 단체방 다인 가입, 가입 완료 후 초대 복원, 실제 로그 비노출을 인수한다. 운영 배포는 `origin/develop`을 `deploy/main`에 실제 Git merge하는 절차를 따른다. CI, readiness 및 신규·기존 API를 확인한 뒤 노출을 연다. [배포 가이드](DEPLOYMENT_GUIDE.md#개발배포-브랜치-병합-원칙-2026-11-13).
+4. **롤백** — 초대 기능을 끄고 필요 시 직전 검증 이미지와 웹 설정을 복구한다. 이미 만들어진 친구 요청·그룹 멤버십과 증분 테이블은 보존한다. SQL 제거는 데이터 보존·계정 탈퇴 영향과 별도로 검토한다. 확정된 설계는 ADR에, 검증 결과와 배포 인수는 이 작업 항목에 기록한다.
+
 ## 2026-12-14 카카오 CDN 기본 프로필 이미지 제외
 
 - [DONE] (BE/Auth) 카카오 CDN 썸네일의 원본 이미지 경로에 기존 `default_profile.jpeg` 규칙을 적용했다.

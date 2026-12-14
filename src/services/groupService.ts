@@ -204,11 +204,7 @@ interface LockedGroupContext {
   actor_member: GroupMember;
 }
 
-async function lockGroupForActor(
-  group_id: string,
-  actor_user_id: string,
-  transaction: Transaction,
-): Promise<LockedGroupContext> {
+export async function lockActiveGroup(group_id: string, transaction: Transaction): Promise<Group> {
   const group = await Group.findOne({
     where: { group_id, deleted_at: null },
     transaction,
@@ -217,6 +213,15 @@ async function lockGroupForActor(
   if (!group) {
     throw groupError(GroupErrorCodes.GROUP_NOT_FOUND);
   }
+  return group;
+}
+
+export async function lockGroupForActor(
+  group_id: string,
+  actor_user_id: string,
+  transaction: Transaction,
+): Promise<LockedGroupContext> {
+  const group = await lockActiveGroup(group_id, transaction);
 
   const actor_member = await GroupMember.findOne({
     where: { group_id, user_id: actor_user_id, removed_at: null },
@@ -236,6 +241,41 @@ async function touchGroup(
 ): Promise<void> {
   group.updated_at = now;
   await group.save({ transaction });
+}
+
+export async function assertGroupCapacity(
+  group_id: string,
+  transaction: Transaction,
+): Promise<void> {
+  const member_count = await GroupMember.count({
+    where: { group_id, removed_at: null },
+    transaction,
+  });
+  if (member_count >= getMemberLimit()) {
+    throw groupError(GroupErrorCodes.GROUP_MEMBER_LIMIT_REACHED);
+  }
+}
+
+// Call under the group row lock after checking capacity.
+export async function addGroupMember(
+  group: Group,
+  user_id: string,
+  added_by_user_id: string,
+  now: Date,
+  transaction: Transaction,
+): Promise<void> {
+  try {
+    await GroupMember.create(
+      { group_id: group.group_id, user_id, role: "MEMBER", added_by_user_id, joined_at: now, updated_at: now },
+      { transaction },
+    );
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      throw groupError(GroupErrorCodes.GROUP_MEMBER_ALREADY_EXISTS);
+    }
+    throw error;
+  }
+  await touchGroup(group, now, transaction);
 }
 
 async function areAllFriends(
@@ -1074,32 +1114,8 @@ export async function respondToInvitation(
       if (existing_member) {
         throw groupError(GroupErrorCodes.GROUP_MEMBER_ALREADY_EXISTS);
       }
-      const member_count = await GroupMember.count({
-        where: { group_id: group.group_id, removed_at: null },
-        transaction,
-      });
-      if (member_count >= getMemberLimit()) {
-        throw groupError(GroupErrorCodes.GROUP_MEMBER_LIMIT_REACHED);
-      }
-      try {
-        await GroupMember.create(
-          {
-            group_id: group.group_id,
-            user_id: actor_user_id,
-            role: "MEMBER",
-            added_by_user_id: invitation.inviter_user_id,
-            joined_at: now,
-            updated_at: now,
-          },
-          { transaction },
-        );
-      } catch (error) {
-        if (error instanceof UniqueConstraintError) {
-          throw groupError(GroupErrorCodes.GROUP_MEMBER_ALREADY_EXISTS);
-        }
-        throw error;
-      }
-      await touchGroup(group, now, transaction);
+      await assertGroupCapacity(group.group_id, transaction);
+      await addGroupMember(group, actor_user_id, invitation.inviter_user_id, now, transaction);
     }
 
     invitation.status = new_status;

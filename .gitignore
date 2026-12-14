@@ -116,3 +116,4 @@ __pycache__/
 !migrations/register_support_board_operator.sql
 
 !migrations/add_user_push_preferences.sql
+!migrations/add_invitation_links.sql

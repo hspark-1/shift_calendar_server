@@ -1,0 +1,28 @@
+# http 컨텍스트에 한 번 추가
+# limit_req_zone $binary_remote_addr zone=invitation_landing:10m rate=60r/m;
+#
+# 아래 location은 초대 도메인의 기존 HTTPS server 컨텍스트에 병합한다.
+# http://shiftmate_invitation_api를 해당 환경의 API upstream으로 바꾼다.
+
+location ^~ /invite/ {
+    limit_req zone=invitation_landing burst=30 nodelay;
+    limit_req_status 429;
+    # upstream 오류와 요청 제한 로그에도 원래 URI가 포함될 수 있다.
+    access_log off;
+    error_log /dev/null;
+    proxy_pass http://shiftmate_invitation_api;
+    proxy_cache off;
+    proxy_intercept_errors off;
+}
+
+location = /.well-known/assetlinks.json {
+    proxy_pass http://shiftmate_invitation_api;
+    proxy_cache off;
+    proxy_intercept_errors off;
+}
+
+location = /.well-known/apple-app-site-association {
+    proxy_pass http://shiftmate_invitation_api;
+    proxy_cache off;
+    proxy_intercept_errors off;
+}

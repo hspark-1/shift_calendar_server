@@ -15,6 +15,17 @@ import {
   cancelPendingPushForNotification,
   createNotificationWithPushJob,
 } from "./notificationService";
+import {
+  chargeInvitationRate,
+  findInvitation,
+  getInvitationRedemption,
+  InvitationError,
+  recordInvitationRedemption,
+  requireActiveInvitationUsers,
+  requireInvitationCapacity,
+  validateInvitationState,
+  type Invitation,
+} from "./invitationStore";
 
 // ============================================================
 // 에러 코드 상수
@@ -352,14 +363,41 @@ export async function searchUser(
 // ============================================================
 // 친구 요청 보내기
 // ============================================================
+export async function findPendingFriendRequest(
+  requester_user_id: string,
+  addressee_user_id: string,
+  transaction?: Transaction,
+): Promise<FriendRequest | null> {
+  return FriendRequest.findOne({
+    where: {
+      [Op.or]: [
+        { requester_user_id, addressee_user_id },
+        { requester_user_id: addressee_user_id, addressee_user_id: requester_user_id },
+      ],
+      status: "PENDING",
+    },
+    transaction,
+  });
+}
+
 export async function sendFriendRequest(
   requester_user_id: string,
   addressee_user_id: string,
-  message?: string
-): Promise<FriendRequestInfo> {
+  message?: string,
+  invite_token?: string,
+): Promise<FriendRequestInfo & { invitation_id?: string }> {
+  if (invite_token !== undefined) addressee_user_id = addressee_user_id.toLowerCase();
   // 1. 자기 자신 체크
   if (requester_user_id === addressee_user_id) {
     throw new Error(FriendErrorCodes.SELF_REQUEST);
+  }
+  if (invite_token !== undefined) await chargeInvitationRate(requester_user_id, "friend_request");
+  if (invite_token !== undefined) {
+    const link = await findInvitation(invite_token);
+    validateInvitationState(link);
+    if (link.invite_type !== "FRIEND_INVITE" || link.inviter_user_id !== addressee_user_id) {
+      throw new InvitationError("INVITATION_TARGET_MISMATCH");
+    }
   }
 
   const { user_id_a, user_id_b } = Friendship.sortUserIds(
@@ -368,6 +406,12 @@ export async function sendFriendRequest(
   );
 
   return sequelize.transaction(async (transaction) => {
+    let invitation: Invitation | undefined;
+    if (invite_token !== undefined) {
+      await requireActiveInvitationUsers([requester_user_id, addressee_user_id], transaction);
+      invitation = await findInvitation(invite_token, transaction);
+      validateInvitationState(invitation);
+    }
     // 방향이 반대인 동시 요청도 같은 잠금 키를 사용합니다.
     await sequelize.query(
       "SELECT pg_advisory_xact_lock(hashtext(:lock_key))",
@@ -396,21 +440,16 @@ export async function sendFriendRequest(
     }
 
     // 4. 대기중인 요청 있는지 체크 (양방향)
-    const pending_request = await FriendRequest.findOne({
-      where: {
-        [Op.or]: [
-          { requester_user_id, addressee_user_id },
-          {
-            requester_user_id: addressee_user_id,
-            addressee_user_id: requester_user_id,
-          },
-        ],
-        status: "PENDING",
-      },
-      transaction,
-    });
+    const pending_request = await findPendingFriendRequest(requester_user_id, addressee_user_id, transaction);
     if (pending_request) {
       throw new Error(FriendErrorCodes.PENDING_REQUEST_EXISTS);
+    }
+    if (invitation) {
+      if (await getInvitationRedemption(invitation.invitation_id, requester_user_id, transaction)) {
+        throw new InvitationError("INVITATION_ALREADY_REDEEMED");
+      }
+      requireInvitationCapacity(invitation);
+      validateInvitationState(invitation);
     }
 
     // 5. 친구 요청 생성
@@ -436,6 +475,9 @@ export async function sendFriendRequest(
       requester_user_id,
       transaction
     );
+    if (invitation) {
+      await recordInvitationRedemption(invitation, requester_user_id, transaction, request.request_id);
+    }
 
     return {
       request_id: request.request_id,
@@ -445,6 +487,7 @@ export async function sendFriendRequest(
       message: request.message ?? null,
       created_at: request.created_at!,
       responded_at: request.responded_at ?? null,
+      ...(invitation ? { invitation_id: invitation.invitation_id } : {}),
     };
   });
 }

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { body, query, param } from "express-validator";
 import { authMiddleware } from "../middlewares/auth";
 import * as friendController from "../controllers/friendController";
+import { invitation_token_pattern } from "../config/invitations";
 
 const router = Router();
 
@@ -113,6 +114,8 @@ router.post(
   "/friend-requests",
   [
     body("addressee_user_id")
+      .isString()
+      .bail()
       .isUUID()
       .withMessage("유효한 사용자 ID를 입력하세요."),
     body("message")
@@ -120,6 +123,12 @@ router.post(
       .isString()
       .isLength({ max: 200 })
       .withMessage("메시지는 200자 이내여야 합니다."),
+    body("invite_token")
+      .optional()
+      .isString()
+      .bail()
+      .matches(invitation_token_pattern)
+      .withMessage("유효한 초대 토큰을 입력하세요."),
   ],
   friendController.sendFriendRequest
 );

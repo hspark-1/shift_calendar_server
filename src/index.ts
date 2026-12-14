@@ -30,6 +30,9 @@ import { getSupportBoardMode, validateSupportBoardConfiguration } from "./config
 import { pushPreferenceBodyErrorHandler } from "./controllers/pushPreferenceController";
 import { supportBoardErrorHandler } from "./controllers/supportBoardController";
 import { assertSupportBoardSchema } from "./services/supportBoardStore";
+import { isInvitationEnabled, validateInvitationConfiguration } from "./config/invitations";
+import { invitationBodyErrorHandler } from "./controllers/invitationController";
+import invitationWebRoutes from "./routes/invitationWebRoutes";
 
 const app = express();
 app.set("json replacer", profileImageJsonReplacer);
@@ -125,6 +128,11 @@ morgan.token("user-id", (req) => getRequestLogUserId(req as Request) ?? "null");
 morgan.token("safe-path", (req) => {
   const request = req as Request;
   const request_path = request.originalUrl.split("?")[0] || "/";
+  if (/^\/invite(?:\/|$)/i.test(request_path)) return "/invite/:invite_token";
+  if (/^\/api\/v1\/invitations(?:\/|$)/i.test(request_path)) {
+    const route_path: unknown = request.route?.path;
+    return typeof route_path === "string" ? `/api/v1${route_path}` : "/api/v1/invitations";
+  }
   if (/^\/api\/v1\/support-board(?:\/|$)/i.test(request_path)) {
     const route_path: unknown = request.route?.path;
     if (typeof route_path !== "string") return "/api/v1/support-board";
@@ -172,7 +180,12 @@ if (node_env === "development") {
 
 // 라우트 설정
 registerApiDocs(app);
+app.use(invitationWebRoutes);
 app.use("/api", routes);
+app.use(
+  ["/api/v1/invitations", "/api/v1/friend-requests", "/invite"],
+  invitationBodyErrorHandler,
+);
 
 // 에러 핸들러
 app.use(errorHandler);
@@ -181,6 +194,7 @@ app.use(errorHandler);
 async function startServer(): Promise<void> {
   try {
     validateEnvironment();
+    validateInvitationConfiguration();
     validateSupportBoardConfiguration();
     validateAppVersionPolicyConfiguration();
     validateKakaoAuthEnvironment();
@@ -193,6 +207,11 @@ async function startServer(): Promise<void> {
     googleService.initialize();
     firebasePhoneTokenVerifier.initialize();
     await connectDatabase();
+    if (isInvitationEnabled()) {
+      for (const table of ["invitations", "invitation_redemptions", "invitation_rate_limits"]) {
+        await sequelize.query(`SELECT 1 FROM ${table} LIMIT 0`);
+      }
+    }
     if (getSupportBoardMode() !== "OFF") await assertSupportBoardSchema();
     await sequelize.query("SELECT phone_verified_at, phone_verification_generation FROM users LIMIT 0");
     for (const table of ["phone_verifications", "profile_mutation_receipts", "phone_verification_events", "phone_verification_rate_limits"]) {
