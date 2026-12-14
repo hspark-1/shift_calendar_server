@@ -200,6 +200,41 @@ test("근무 타입 수정의 알람 요청과 고정 5xx JSON을 보존하고 �
   assert.ok(!JSON.stringify(events()).includes(shift_type_id));
 });
 
+test("근무 타입 삭제에서 사용 중인 409만 INFO로 기록하고 실제 실패는 오류로 남긴다", async (t) => {
+  const events = captureEvents(t);
+  const errors = t.mock.method(console, "error", () => {});
+  mockActiveUser(t);
+  const delete_shift_type = t.mock.method(shift_templates, "deleteShiftType", async () => {
+    throw new Error("IN_USE");
+  });
+  const base_url = await listen(t, app);
+  const conflict = await send(base_url, shift_path, "shift-in-use", { method: "DELETE" });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), {
+    success: false,
+    error: { code: "IN_USE", message: "해당 근무 타입이 사용 중이어서 삭제할 수 없습니다." },
+  });
+  const conflict_event = events().find((entry) => entry.request_id === "shift-in-use");
+  assert.equal(conflict_event.status, 409);
+  assert.equal(conflict_event.level, "info");
+  assert.equal(conflict_event.expected_conflict, "IN_USE");
+  assert.equal(conflict_event.response_body_raw, null);
+  assert.equal(errors.mock.callCount(), 0);
+
+  delete_shift_type.mock.mockImplementation(async () => { throw new Error(private_marker); });
+  const failure = await send(base_url, shift_path, "shift-delete-failure", { method: "DELETE" });
+  assert.equal(failure.status, 500);
+  assert.equal((await failure.json()).error.code, "INTERNAL_SERVER_ERROR");
+  const failure_event = events().find((entry) => entry.request_id === "shift-delete-failure");
+  assert.equal(failure_event.level, "error");
+  assert.equal(failure_event.expected_conflict, undefined);
+  assert.equal(errors.mock.callCount(), 1);
+  const [error_line] = errors.mock.calls[0].arguments;
+  assert.equal(JSON.parse(error_line).context, "calendar_delete_shift_type_failed");
+  assert.equal(JSON.parse(error_line).request_id, "shift-delete-failure");
+  assert.doesNotMatch(error_line, /synthetic-private-marker/);
+});
+
 test("비JSON·스트림·조건부 304·HEAD와 민감한 응답은 원본을 저장하지 않는다", async (t) => {
   const events = captureEvents(t);
   const harness = express();

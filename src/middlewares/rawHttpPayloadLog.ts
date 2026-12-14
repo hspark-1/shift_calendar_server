@@ -171,17 +171,19 @@ export const logRawHttpPayload: RequestHandler = (req, res, next) => {
   res.once("finish", () => {
     try {
       const status = res.statusCode;
+      const shift_type_in_use = status === 409 && res.locals.shift_type_in_use === true;
       const content_length = res.getHeader("Content-Length");
       const size = content_length === undefined ? NaN : Number(content_length);
       const has_no_response_body = req.method === "HEAD" || status === 204 || status === 205 || status === 304;
       console.log(JSON.stringify({
-        level: status >= 500 ? "error" : status >= 400 ? "warn" : "info",
+        level: status >= 500 ? "error" : status >= 400 && !shift_type_in_use ? "warn" : "info",
         event: "api_http_payload",
         request_id: req.request_id ?? null,
         user_id: getRequestLogUserId(req),
         method: req.method,
         route: payload_route ?? getKnownRoute(req),
         status,
+        ...(shift_type_in_use && { expected_conflict: "IN_USE" }),
         duration_ms: Math.round((performance.now() - started_at) * 100) / 100,
         request_body_raw: request_snapshots.get(req)?.raw ?? null,
         response_body_raw: has_no_response_body ? null : response_body_raw,

@@ -2,6 +2,15 @@
 
 # 작업 일지
 
+## 2026-12-14 근무 타입 삭제의 사용 중 응답 분류
+
+- [DONE] (BE/Observability) 사용 중인 근무 타입의 삭제 거절을 운영 오류에서 구분했다.
+  - 목적 — 활성 근무표를 보호하기 위한 `409 IN_USE`를 장애 조사에서 구분한다.
+  - 변경과 영향 — 삭제 컨트롤러는 `IN_USE`에 기존 409 응답을 반환하고, 완료 이벤트는 `INFO`와 `expected_conflict=IN_USE`를 기록한다. 해당 분기의 앱 오류 로그를 생략하며 실제 500은 기존 앱 오류와 HTTP 오류 로그를 기록한다. [컨트롤러](../src/controllers/calendarController.ts), [HTTP 완료 이벤트](../src/middlewares/rawHttpPayloadLog.ts), [ADR-0073](DECISIONS.md#adr-0073--사용-중인-근무-타입의-삭제-거절을-info로-기록한다)
+  - 검증 — TypeScript 빌드와 로컬 HTTP 로깅 테스트 13건을 통과했다. 운영 Grafana의 API Payload 로그 조회 패널 수정본을 저장하고, 제보된 409는 표시되지 않고 근무 타입 조회 200은 표시되는 것을 확인했다. [테스트](../test/rawHttpPayloadLog.test.cjs)
+  - 롤백 — 서버 변경은 이번 로깅 및 회귀 테스트 diff를 되돌린다. Grafana의 API Payload 로그 조회 쿼리에서 추가한 메서드·경로·상태 필터를 제거한다.
+  - 다음 — 서버 변경은 배포 후 운영 로그에 반영된다. 이미 저장된 앱 오류는 Loki 보존 정책을 따른다.
+
 ## 2026-12-14 Android 직접 배포 APK 1.4.0 (내부 빌드11)
 
 - [DONE] (BE) 공개된 1.4.0 APK를 직접 배포 정책에 등록했다.

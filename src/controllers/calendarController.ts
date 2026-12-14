@@ -1488,6 +1488,17 @@ export async function deleteShiftType(
       data: result,
     });
   } catch (error: any) {
+    if (error.message === "IN_USE") {
+      res.locals.shift_type_in_use = true;
+      res.status(409).json({
+        success: false,
+        error: {
+          code: "IN_USE",
+          message: "해당 근무 타입이 사용 중이어서 삭제할 수 없습니다.",
+        },
+      });
+      return;
+    }
     logError("calendar_delete_shift_type_failed", error, req.request_id);
     if (error.message === "SHIFT_TYPE_NOT_FOUND") {
       res.status(404).json({
@@ -1505,16 +1516,6 @@ export async function deleteShiftType(
         error: {
           code: "FORBIDDEN",
           message: "다른 사용자의 근무 타입을 삭제할 수 없습니다.",
-        },
-      });
-      return;
-    }
-    if (error.message === "IN_USE") {
-      res.status(409).json({
-        success: false,
-        error: {
-          code: "IN_USE",
-          message: "해당 근무 타입이 사용 중이어서 삭제할 수 없습니다.",
         },
       });
       return;
