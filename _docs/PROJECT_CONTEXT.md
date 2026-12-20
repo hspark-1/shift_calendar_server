@@ -1,5 +1,9 @@
 # 프로젝트 컨텍스트
 
+## 문의 게시판 공식 답변 푸시 (2026-12-20, ADR-0076)
+
+- **Behavior change** `POST /api/v1/support-board/admin/posts/:post_id/replies`에서 관리자가 다른 계정의 문의에 공식 답변을 처음 저장하면 `SUPPORT_REPLY` 인앱 알림을 작성자에게 생성한다. 인앱 알림은 전체 푸시 설정과 독립적으로 저장되며 기존 목록과 미읽음 개수에 반영된다. 기기 푸시는 기존 전체 푸시 설정과 기기 권한에 따라 최신 활성 기기 한 대에 전달한다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [수신 조건과 운영](SUPPORT_BOARD_SERVER_GUIDE.md#공식-답변-알림)
+
 ## Android 직접 배포 APK 1.4.0 (내부 빌드11) (2026-12-14)
 
 - Android APK 채널의 최신 대상은 1.4.0, 내부 번호 11, 표시 번호 1이다. 공개 APK를 출시 원본·manifest·단일 v2 서명과 대조했다.
@@ -287,7 +291,7 @@ HTTP Request
 ### 푸시 알림 구조
 
 ```text
-친구/그룹 도메인 transaction
+친구/그룹/문의 답변 도메인 transaction
   → notifications 기록 + 계정 푸시 선호 ON인 경우 push_jobs 원자적 기록
   → Push Worker가 job claim 및 수신 선호 revision 확인
   → 수신자의 같은 환경 최신 활성 기기 한 대를 delivery로 고정
@@ -402,7 +406,7 @@ Flutter Kakao SDK Access Token
 ### Push Worker 알림 구조
 
 ```text
-친구·그룹 도메인 transaction
+친구·그룹·문의 답변 도메인 transaction
   ├─ notifications INSERT (인앱 알림 원본)
   └─ push_enabled=true일 때 push_jobs INSERT (snapshot, preference_revision, TTL 1시간)
       → commit
@@ -416,7 +420,7 @@ Flutter Kakao SDK Access Token
 ```
 
 - API 서버는 FCM을 직접 호출하지 않으며 `notifications`가 항상 원본입니다.
-- 대상 타입은 `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `GROUP_INVITATION`, `GROUP_INVITATION_ACCEPTED`, `GROUP_INVITATION_REJECTED`입니다.
+- 대상 타입은 `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `GROUP_INVITATION`, `GROUP_INVITATION_ACCEPTED`, `GROUP_INVITATION_REJECTED`, `SUPPORT_REPLY`입니다.
 - 선택 순서는 `last_seen_at DESC`, `target_updated_at DESC NULLS LAST`, `device_id ASC`이며 같은 job에서 다른 기기로 fallback하지 않습니다.
 - 전달은 at-least-once입니다. FCM 성공 후 DB 반영 전 종료 시 중복될 수 있으므로 collapse ID와 클라이언트 `notification_id` 중복 제거를 함께 사용합니다.
 - 원본 요청·초대가 응답/취소/만료되면 미전송 job을 취소합니다. `GET/PUT /api/v1/users/me/push-preferences`는 프로필 완료 활성 계정의 전체 FCM 선호를 관리합니다. OFF 전 및 OFF 중 알림은 다시 ON이어도 소급 발송하지 않습니다. 마지막 DB 확인과 provider 호출 사이의 경합 및 이미 제출된 FCM 메시지는 best-effort 한계입니다.

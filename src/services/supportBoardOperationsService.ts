@@ -1,6 +1,7 @@
 import { Transaction } from "sequelize";
 import { sequelize } from "../config/database";
 import { getPositiveIntegerEnvironmentVariable } from "../config/environment";
+import { createNotificationWithPushJob } from "./notificationService";
 import {
   decodeSupportCursor, encodeSupportCursor, requireSupportBoardMode, SupportBoardError, SupportModerationReason, supportAuthorUnavailable,
   supportPostNotFound, validatePublicSupportContent,
@@ -240,6 +241,14 @@ export function sendOfficialSupportReply(
       UPDATE support_posts SET workflow_status = 'ANSWERED', updated_at = statement_timestamp() WHERE post_id = :post_id
     `, { post_id }, transaction);
     await recordAction(operator_id, reply.reply_id, "REPLY", "REVIEWED", transaction);
+    if (user_id && post.author_user_id && post.author_user_id !== user_id) {
+      await createNotificationWithPushJob({
+        user_id: post.author_user_id,
+        notification_type: "SUPPORT_REPLY",
+        title: "문의에 답변이 등록됐어요",
+        body: "문의 게시판의 ‘내 문의’에서 확인해 주세요.",
+      }, transaction);
+    }
     return reply;
   });
 }

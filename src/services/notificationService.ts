@@ -19,6 +19,7 @@ const push_notification_types = new Set([
   "GROUP_INVITATION",
   "GROUP_INVITATION_ACCEPTED",
   "GROUP_INVITATION_REJECTED",
+  "SUPPORT_REPLY",
 ]);
 
 interface CreateNotificationInput {

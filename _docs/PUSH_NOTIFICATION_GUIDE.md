@@ -16,7 +16,7 @@
   → Firebase Admin sendEach()
 ```
 
-- 지원 알림: `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `GROUP_INVITATION`, `GROUP_INVITATION_ACCEPTED`, `GROUP_INVITATION_REJECTED`
+- 지원 알림: `FRIEND_REQUEST`, `FRIEND_ACCEPTED`, `FRIEND_REJECTED`, `GROUP_INVITATION`, `GROUP_INVITATION_ACCEPTED`, `GROUP_INVITATION_REJECTED`, `SUPPORT_REPLY`
 - 대상 정책: `LATEST_ACTIVE` 한 대
 - 보장: at-least-once. FCM 성공 직후 DB 기록 전 종료되면 중복 가능
 - 완화: Android notification tag/collapse key, iOS `apns-collapse-id`, Flutter `notification_id` 영속 중복 제거

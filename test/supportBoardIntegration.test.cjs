@@ -35,6 +35,9 @@ Object.assign(process.env, {
   SUPPORT_BOARD_READ_LIMIT_PER_HOUR: "1200",
   SUPPORT_BOARD_FILTER_TERMS: "fixture-blocked-phrase",
   WORK_SHIFT_CACHE_ENABLED: "false",
+  PUSH_APP_ENVIRONMENT: "STAGE",
+  PUSH_JOB_ENQUEUE_ENABLED: "false",
+  PUSH_JOB_BATCH_SIZE: "20",
 });
 
 const { Client } = require("pg");
@@ -663,4 +666,81 @@ test("앱 운영자는 등록된 로그인 UUID로 문의를 읽고 공개 승�
   const docs = await (await fetch(`${base}/api-docs/openapi.json`)).json();
   assert.ok(docs.paths["/support-board/admin/posts/{post_id}/approve"].post.responses["403"]);
   assert.ok(docs.paths["/support-board/admin/posts/{post_id}/replies"].post.responses["201"]);
+});
+
+test("다른 계정의 문의에 등록한 공식 답변만 작성자의 푸시 대상이 된다", async (t) => {
+  const { upsertCurrentDevice } = require("../dist/services/deviceService");
+  const { setPushPreference } = require("../dist/services/pushPreferenceService");
+  const { processPushBatch } = require("../dist/workers/pushWorker");
+  t.after(() => { process.env.PUSH_JOB_ENQUEUE_ENABLED = "false"; });
+  process.env.SUPPORT_BOARD_MODE = "OPEN";
+  process.env.PUSH_JOB_ENQUEUE_ENABLED = "true";
+
+  const owner = await seedUser();
+  const manager = await seedUser();
+  const muted_owner = await seedUser();
+  const viewer = await seedUser();
+  await client.query(`
+    INSERT INTO support_board_operators (operator_id, operator_user_id, os_username, db_role)
+    VALUES ($1, $2, 'fixture-push-operator', 'fixture_cli_role')
+  `, [randomUUID(), manager]);
+  const participants = [owner, manager, muted_owner, viewer];
+  for (const user_id of participants) {
+    await upsertCurrentDevice(user_id, {
+      installation_id: randomUUID(), platform: "IOS", provider_target: `test-token-${user_id}`,
+      push_permission_enabled: true, app_version: "1.0.0+1",
+    });
+  }
+  await setPushPreference(muted_owner, false);
+  for (const author of [owner, manager, muted_owner]) await accept(author);
+
+  const { post_id } = (await post(owner, "푸시에 포함하지 않을 문의 제목", "BOARD")).data;
+  const { post_id: self_post_id } = (await post(manager, "관리자 본인 문의", "PRIVATE")).data;
+  const { post_id: muted_post_id } = (await post(muted_owner, "푸시 수신을 끈 계정의 문의", "PRIVATE")).data;
+  const officialReply = (user_id, target, audience, key = randomUUID()) =>
+    api(user_id, `/admin/posts/${target}/replies`, {
+      method: "POST", key, body: { audience, body: "푸시에 포함하지 않을 답변 본문" },
+    });
+  assert.equal((await addReply(owner, post_id)).status, 201);
+  assert.equal((await officialReply(owner, post_id, "OWNER_ONLY")).status, 403);
+  assert.equal((await officialReply(manager, self_post_id, "OWNER_ONLY")).status, 201);
+  assert.equal((await officialReply(manager, muted_post_id, "OWNER_ONLY")).status, 201);
+  const key = randomUUID();
+  const [saved, replayed] = await Promise.all([
+    officialReply(manager, post_id, "OWNER_ONLY", key),
+    officialReply(manager, post_id, "OWNER_ONLY", key),
+  ]);
+  assert.equal(saved.status, 201);
+  assert.equal(replayed.status, 201);
+  assert.deepEqual(replayed.data, saved.data);
+  assert.equal((await api(manager, `/admin/posts/${post_id}/approve`, { method: "POST" })).status, 200);
+  assert.equal((await officialReply(manager, post_id, "BOARD")).status, 201);
+  assert.equal((await api(viewer, `/posts/${post_id}`)).data.replies.items.length, 1);
+
+  const notifications = await client.query(`
+    SELECT notification_id, user_id, title, body, payload, actions FROM notifications
+    WHERE notification_type = 'SUPPORT_REPLY' AND user_id = ANY($1::uuid[])
+  `, [participants]);
+  assert.deepEqual(notifications.rows.map(({ user_id }) => user_id).sort(), [owner, owner, muted_owner].sort());
+  const sent = [];
+  await processPushBatch({
+    async sendBatch(messages) {
+      sent.push(...messages);
+      return messages.map(() => ({ success: true }));
+    },
+  });
+  assert.equal(sent.length, 2);
+  for (const message of sent) {
+    const notification = notifications.rows.find((row) => row.notification_id === message.notification_id);
+    assert.equal(message.provider_target, `test-token-${owner}`);
+    assert.equal(notification.user_id, owner);
+    assert.deepEqual(notification.payload, {});
+    assert.deepEqual(notification.actions, []);
+    assert.equal(message.title, "문의에 답변이 등록됐어요");
+    assert.equal(message.body, "문의 게시판의 ‘내 문의’에서 확인해 주세요.");
+    assert.deepEqual(message.data, {
+      schema_version: "1", notification_id: message.notification_id,
+      notification_type: "SUPPORT_REPLY", destination: "NOTIFICATIONS",
+    });
+  }
 });

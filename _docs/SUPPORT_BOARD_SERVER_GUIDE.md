@@ -47,6 +47,12 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 
 권한을 회수할 때 DB 관리자가 해당 등록의 `enabled`를 `false`로 변경한다. 운영 API를 되돌릴 때 이전 API 이미지와 확장 스키마를 사용한다. 이전 API의 권한 확인 경로가 404를 반환하면 앱에서 관리 메뉴를 숨긴다.
 
+### 공식 답변 알림
+
+앱의 **게시판 관리**에서 관리자 계정이 다른 작성자의 문의에 새 공식 답변을 등록하면 공개 범위와 관계없이 작성자에게 `SUPPORT_REPLY` 인앱 알림을 생성한다. 작성자의 추가 설명과 관리자가 본인 문의에 단 답변은 알림 생성에서 제외한다. 같은 `Idempotency-Key`로 재시도하면 저장된 답변을 반환한다.
+
+답변·처리 상태·감사·인앱 알림·푸시 작업은 같은 PostgreSQL 트랜잭션을 사용한다. `PUSH_JOB_ENQUEUE_ENABLED`가 켜져 있고 작성자가 전체 푸시를 허용하면 기존 `push_jobs`에 기록한다. Worker는 기존 기기 선택과 발송 전 선호 확인을 적용한다. 알림에는 고정된 한국어 안내를 표시하고, 탭하면 기존 알림 화면을 연다. 운영 CLI에서 등록한 답변은 문의 상세에서 확인할 수 있다. 인앱 알림은 계정 푸시 설정과 별개로 `GET /api/v1/notifications` 목록과 미읽음 개수에 반영된다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [푸시 환경과 기기 조건](PUSH_NOTIFICATION_GUIDE.md)
+
 ## 운영 CLI
 
 `node dist/scripts/supportBoardOps.js <command>`는 통제된 운영 환경에서 실행한다. 등록된 OS 사용자명(`id -un`)과 현재 PostgreSQL 로그인 역할을 확인한다. UUID로 등록한 운영자는 연결된 앱 계정도 `ACTIVE`여야 한다. 기존 OS·DB 역할 등록은 계속 사용할 수 있다. CLI 실행 환경의 게시판 모드는 해당 배포의 API와 맞춘다.
