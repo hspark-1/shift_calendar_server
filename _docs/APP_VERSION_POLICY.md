@@ -1,5 +1,24 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## Android 직접 배포 APK 1.5.0 (내부 빌드 13) (2026-12-20)
+
+| 채널 또는 항목 | 정책 값 |
+|---|---|
+| Android 직접 배포 최소·최신 호환 번호 | 4 / 4 |
+| Android APK 버전 / 내부 번호 / 표시 번호 | 1.5.0 / 13 / 1 |
+| iOS App Store 최소 / Android Play 최소 | 3 / 2 |
+| APK URL | `https://www.shiftmate.co.kr/download/ShiftMate-1.5.0-13-android.apk` |
+| APK 크기 | 66,463,194바이트 |
+| APK SHA-256 | `669d3f25577b42247e49e63ba86d0fbf23438800f5e73aba4775b386dde14f4a` |
+| APK 패키지 | `com.hspark.shiftmate` |
+| APK signer SHA-256 | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
+
+**Behavior change** 배포 후 직접 배포 정책을 조회하는 앱은 호환 번호가 3 이하면 빌드 13으로 필수 업데이트를 안내한다. 호환 번호 4 이상은 앱에 진입할 수 있다. 앱은 설치된 `versionCode`와 대상의 내부 번호를 비교한다. iOS는 한국 App Store에서 1.4.0 제공을 확인했다. iOS 최소 4 적용은 호환 4 출시본의 공개를 확인한 뒤 별도로 결정한다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.5.0.md)
+
+로컬 출시 APK의 크기·SHA-256·manifest·ZIP CRC와 단일 v2 서명을 검증했다. 공식 APK URL은 준비 시점에 HTTP 404였다. **서버 정책 배포 전** APK를 공식 URL에 공개하고 외부 전체 GET으로 원본의 바이트·크기·해시·서명을 대조한다. 이어 공개 `develop`을 비공개 `main`에 병합하고 Stage 및 운영에서 채널별 정책 응답·health/readiness와 구형 직접 설치 앱의 업데이트 흐름을 확인한다. 이번 변경에는 API 스키마, DB migration, 환경변수 변경이 없다. [배포 원칙](DEPLOYMENT_GUIDE.md)
+
+다운로드와 설치가 정상이고 강제 업데이트만 풀어야 하면 APK 최신 정보는 두고 직접 배포의 최소값을 3으로 복구한다. 파일 제공이나 설치가 실패하면 직전 정상 이미지 또는 빌드 11·최소 3 정책으로 복구한다. [작업 기록](WORKLOG.md#2026-12-20-앱-150-빌드-13-서버-배포-준비)
+
 ## Android 직접 배포 APK 1.4.0 (내부 빌드11) (2026-12-14)
 
 Android 설정의 앱 업데이트에서 1.4.0을 내려받을 수 있도록 공개 APK를 최신 대상으로 등록한다. 공개 전체 GET과 로컬 출시 원본의 바이트 일치, ZIP CRC, 패키지와 내부 빌드 번호, 이전 APK와 동일한 단일 v2 서명을 확인했다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.4.0.md).
@@ -142,7 +161,7 @@ Android 설정의 앱 업데이트에서 1.4.0을 내려받을 수 있도록 공
 
 URL은 검증된 표시 버전과 빌드로 생성한 문자열과 완전히 일치해야 한다. 다른 host/HTTP/port(443 포함)/userinfo/query/fragment/인코딩/여분 경로/공백은 거절한다. URL redirect와 실제 파일의 일치 여부는 출시 검증에서 확인한다(서비스는 네트워크로 URL을 요청하지 않음). 파일명, 버전, 빌드, 실제 메타데이터를 함께 변경한다. 표시 버전/빌드 증가로 호환 번호가 자동 증가하지 않고, 호환 번호가 바뀌는 것은 실제 새 API 규격 지원 때만 가능하다. 이전보다 높은 versionCode 검사는 출시 인수에서 이전 아티팩트와 대조한다. 정적 서비스는 배포 이력을 저장하지 않는다.
 
-APK 응답 예: 최소2/최신호환2, versionName 1.3.0, 최신 빌드5, size 65000000, 예시 해시/인증서 값은 [OpenAPI directApk 예시](../src/openapi/appVersionPolicyOpenApi.json)에 있다. **가상의 계약 테스트 값이며 실제 파일로 사용하지 않는다.** 빌드4/호환2 앱은 최소2에서 차단되지 않으며 더 큰 build-number를 선택 업데이트로 안내할 수 있다.
+실제 출시 메타데이터를 담은 APK 응답은 [OpenAPI directApk 예시](../src/openapi/appVersionPolicyOpenApi.json)에서 확인할 수 있다. 앱의 호환 번호가 최소값 이상이면 앱에 진입할 수 있고, 설정에서 더 높은 내부 빌드를 선택 업데이트로 안내할 수 있다.
 
 ### 정책 정본 및 흐름
 

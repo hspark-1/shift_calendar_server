@@ -43,7 +43,7 @@ export type AndroidApkVersionPolicySettings = AndroidApkPolicyBaseSettings & (
 const update_message = "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.";
 
 // 정책 변경은 이 파일에서 검토하고 서버 재실행/재배포로 반영합니다.
-// 0: 차단 비활성, 1.3.0(1) 출시 확인된 iOS와 직접 APK는 최소3.
+// 0: 차단 비활성. 스토어 채널은 설치 가능한 출시본에 맞춰 별도로 변경한다.
 export const app_version_policies: Readonly<Record<AppPlatform, AppVersionPolicySettings>> = Object.freeze({
   IOS: Object.freeze({
     minimum_compatibility_version: 3,
@@ -57,17 +57,17 @@ export const app_version_policies: Readonly<Record<AppPlatform, AppVersionPolicy
   }),
 });
 
-// 직접 배포 채널 전용. 공개 APK 전체 검증·출시 승인 후에만 메타데이터를 한 번에 교체한다.
+// 직접 배포 채널 전용. 공개 APK 전체 검증을 마친 뒤 이 정책을 배포한다.
 export const android_apk_version_policy: AndroidApkVersionPolicySettings = Object.freeze({
-  minimum_compatibility_version: 3,
-  latest_compatibility_version: 3,
-  latest_version: "1.4.0",
-  latest_build_number: 11,
+  minimum_compatibility_version: 4,
+  latest_compatibility_version: 4,
+  latest_version: "1.5.0",
+  latest_build_number: 13,
   latest_release_build_number: 1,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.4.0-11-android.apk",
-  apk_size_bytes: 66167950,
-  apk_sha256: "c97e7f1f59132a7deda8ab7deb4ac7e5ca5d23bbde1f1296f28c84369e914cb9",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.5.0-13-android.apk",
+  apk_size_bytes: 66463194,
+  apk_sha256: "669d3f25577b42247e49e63ba86d0fbf23438800f5e73aba4775b386dde14f4a",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: update_message,

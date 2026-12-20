@@ -120,21 +120,21 @@
                     }
                   },
                   "directApk": {
-                    "summary": "v2 APK (Android 직접 배포 1.4.0, 내부 빌드 11)",
+                    "summary": "v2 APK (Android 직접 배포 1.5.0, 내부 빌드 13)",
                     "value": {
                       "success": true,
                       "data": {
                         "schema_version": 2,
                         "platform": "ANDROID",
-                        "minimum_compatibility_version": 3,
-                        "latest_compatibility_version": 3,
-                        "latest_version": "1.4.0",
-                        "latest_build_number": 11,
+                        "minimum_compatibility_version": 4,
+                        "latest_compatibility_version": 4,
+                        "latest_version": "1.5.0",
+                        "latest_build_number": 13,
                         "latest_release_build_number": 1,
                         "update_method": "APK",
-                        "update_url": "https://www.shiftmate.co.kr/download/ShiftMate-1.4.0-11-android.apk",
-                        "apk_size_bytes": 66167950,
-                        "apk_sha256": "c97e7f1f59132a7deda8ab7deb4ac7e5ca5d23bbde1f1296f28c84369e914cb9",
+                        "update_url": "https://www.shiftmate.co.kr/download/ShiftMate-1.5.0-13-android.apk",
+                        "apk_size_bytes": 66463194,
+                        "apk_sha256": "669d3f25577b42247e49e63ba86d0fbf23438800f5e73aba4775b386dde14f4a",
                         "apk_package_name": "com.hspark.shiftmate",
                         "apk_signing_certificate_sha256": "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
                         "message": "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요."

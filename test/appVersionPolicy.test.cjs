@@ -12,17 +12,17 @@ const { requestContextMiddleware } = require("../dist/middlewares/requestContext
 
 const original_policies = policy_config.app_version_policies;
 const original_apk_policy = policy_config.android_apk_version_policy;
-// 2026-12-14 공개 파일 전체 GET/서명 검사로 확정한 정책.
-const released_apk_settings = Object.freeze({
-  minimum_compatibility_version: 3,
-  latest_compatibility_version: 3,
-  latest_version: "1.4.0",
-  latest_build_number: 11,
+// 2026-12-20 출시용 서명 APK에서 확인한 빌드 13 정책.
+const release_apk_settings = Object.freeze({
+  minimum_compatibility_version: 4,
+  latest_compatibility_version: 4,
+  latest_version: "1.5.0",
+  latest_build_number: 13,
   latest_release_build_number: 1,
   update_method: "APK",
-  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.4.0-11-android.apk",
-  apk_size_bytes: 66167950,
-  apk_sha256: "c97e7f1f59132a7deda8ab7deb4ac7e5ca5d23bbde1f1296f28c84369e914cb9",
+  update_url: "https://www.shiftmate.co.kr/download/ShiftMate-1.5.0-13-android.apk",
+  apk_size_bytes: 66463194,
+  apk_sha256: "669d3f25577b42247e49e63ba86d0fbf23438800f5e73aba4775b386dde14f4a",
   apk_package_name: "com.hspark.shiftmate",
   apk_signing_certificate_sha256: "7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4",
   message: "안정적인 서비스 이용을 위해 최신 앱으로 업데이트해 주세요.",
@@ -306,7 +306,7 @@ test("생성된 OpenAPI는 무인증·오류 DTO·캐시 및 추적 헤더 계�
         assert.match(apk_settings[field], new RegExp(available.properties[field].pattern));
       }
       assert.deepEqual(success_content.examples.directNone.value.data, apkResponse(none_settings));
-      assert.deepEqual(success_content.examples.directApk.value.data, apkResponse(released_apk_settings));
+      assert.deepEqual(success_content.examples.directApk.value.data, apkResponse(release_apk_settings));
       assert.deepEqual(success_content.examples.legacyIOS.value.data, legacy_expected.IOS);
       assert.deepEqual(success_content.examples.legacyANDROID.value.data, legacy_expected.ANDROID);
     }, docs_app);
@@ -363,14 +363,14 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응
   }
 });
 
-test("Android 직접 배포 정본은 공개 빌드11·표시1·최소3·불변이며 기존 v1과 독립된 정확한 DTO를 반환한다", () => {
+test("Android 직접 배포 정본은 빌드 13·표시 1·최소 4를 반환하며 스토어 정책과 독립적이다", () => {
   assert.ok(Object.isFrozen(original_apk_policy));
   for (const key of legacy_keys) process.env[key] = "invalid-env-override";
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
   const policy = getAndroidApkVersionPolicy();
-  assert.deepEqual(policy, apkResponse(released_apk_settings));
+  assert.deepEqual(policy, apkResponse(release_apk_settings));
   policy.minimum_compatibility_version = 999;
-  assert.deepEqual(getAndroidApkVersionPolicy(), apkResponse(released_apk_settings));
+  assert.deepEqual(getAndroidApkVersionPolicy(), apkResponse(release_apk_settings));
   for (const platform of ["IOS", "ANDROID"]) {
     assert.deepEqual(getAppVersionPolicy(platform), legacy_expected[platform]);
   }
@@ -481,7 +481,7 @@ test("v2 APK URL은 정본 versionName/versionCode로 만든 정확한 공식 HT
   }
 });
 
-test("실제 앱 HTTP에서 IOS·APK 최소3 및 Play 최소2, v2 NONE→APK→완화→NONE 전환과 DB 비접근을 확인한다", async () => {
+test("실제 앱 HTTP에서 iOS 최소 3, Play 최소 2, APK 최소 4와 APK 정책 완화를 확인한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;
@@ -490,7 +490,8 @@ test("실제 앱 HTTP에서 IOS·APK 최소3 및 Play 최소2, v2 NONE→APK→�
   try {
     for (const key of legacy_keys) process.env[key] = "invalid-env-override";
     await withServer(async base_url => {
-      for (const settings of [released_apk_settings, { ...released_apk_settings, minimum_compatibility_version: 2 }, none_settings, apk_settings, next_release_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
+      const relaxed_release_settings = { ...release_apk_settings, minimum_compatibility_version: 3 };
+      for (const settings of [release_apk_settings, relaxed_release_settings, none_settings, apk_settings, next_release_settings, { ...apk_settings, minimum_compatibility_version: 0 }, none_settings]) {
         policy_config.android_apk_version_policy = Object.freeze(settings);
         assert.doesNotThrow(validateAppVersionPolicyConfiguration);
         const cases = [

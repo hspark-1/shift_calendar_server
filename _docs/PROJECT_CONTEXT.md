@@ -1,5 +1,10 @@
 # 프로젝트 컨텍스트
 
+## Android 직접 배포 APK 1.5.0 (내부 빌드 13) (2026-12-20, ADR-0078)
+
+- **Behavior change** 서버 배포 후 Android 직접 배포 채널의 최신 앱은 `1.5.0`(내부 빌드 13, 표시 빌드 1)이고 최소·최신 호환 번호는 4다. 호환 3 이하는 필수 업데이트 대상이다. 채널별 스토어 최솟값은 iOS 3, Android Play 2다.
+- 공식 APK 경로는 커밋 준비 시점에 404를 반환했다. APK 공개와 외부 전체 GET 검증을 먼저 하고 서버 정책을 배포한다. 스키마와 환경변수 변경은 없다. [APK 메타데이터·배포·롤백](APP_VERSION_POLICY.md#android-직접-배포-apk-150-내부-빌드-13-2026-12-20)
+
 ## 문의 답변 바로가기 (2026-12-20, ADR-0077)
 
 - **Behavior change** 새 공식 답변 알림은 문의·답변 ID를 저장한다. `GET /api/v1/notifications?support_reply_action=1`은 유효한 대상이 있는 작성자 알림에 **답변 보기** 액션을 제공한다. 문의 상세의 선택 인자 `focus_reply_id`는 작성자에게 지정된 공식 답변을 반환한다. [응답 계약과 롤백](SUPPORT_BOARD_SERVER_GUIDE.md#알림에서-답변-바로가기)
