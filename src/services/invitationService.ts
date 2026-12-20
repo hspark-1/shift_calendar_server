@@ -115,7 +115,9 @@ export async function resolveInvitation(user_id: string, token: string) {
   const invitation = await findInvitation(token);
   validateInvitationState(invitation);
   const { invitation_id, invite_type, inviter_user_id, group_id, expires_at } = invitation;
-  const [inviter] = await requireActiveInvitationUsers([inviter_user_id]);
+  const [inviter] = await requireActiveInvitationUsers([inviter_user_id], undefined, {
+    include_phone_last4: invite_type === "FRIEND_INVITE",
+  });
   if (group_id) {
     const group = await Group.findOne({
       attributes: ["name"],
@@ -134,10 +136,12 @@ export async function resolveInvitation(user_id: string, token: string) {
     return { invitation_id, invite_type, expires_at, group_id, group_name: group.name, inviter_name: inviter.name, member_count, ...progress };
   }
 
+  const phone_last4: unknown = inviter.get("phone_last4");
   const friend = {
     addressee_user_id: inviter_user_id,
     name: inviter.name,
     profile_image_url: inviter.profile_image_url ?? null,
+    ...(typeof phone_last4 === "string" && /^[0-9]{4}$/.test(phone_last4) && { phone_last4 }),
   };
   const result = { invitation_id, invite_type, expires_at, friend };
   if (user_id === inviter_user_id) return { ...result, status: "SELF" };

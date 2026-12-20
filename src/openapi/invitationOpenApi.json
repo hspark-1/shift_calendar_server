@@ -187,7 +187,8 @@
             "type": "object", "required": ["addressee_user_id","name","profile_image_url"], "properties": {
               "addressee_user_id": {"type": "string", "format": "uuid"},
               "name": {"type": "string"},
-              "profile_image_url": {"type": "string", "nullable": true}
+              "profile_image_url": {"type": "string", "nullable": true},
+              "phone_last4": {"type": "string", "pattern": "^[0-9]{4}$", "description": "초대자 전화번호 끝 4자리. 등록된 번호가 있는 경우 제공."}
             }
           }
         }

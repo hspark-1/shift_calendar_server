@@ -141,16 +141,32 @@ test("JWT and profile gate protect all token APIs; OpenAPI resolves body referen
 
 test("friend links issue and resolve without a request; explicit action creates one request and one redemption", async () => {
   const sender = await createUser("친구 초대자");
+  await sender.update({ phone: "010-0000-0042" });
   const recipient = await createUser("친구 수신자");
   const other = await createUser("다른 대상");
   const link = await issue(sender);
+  assert.ok(!Object.hasOwn(link, "phone_last4"));
+  assert.equal((await resolveLink(undefined, link)).status, 401);
+  const incomplete = await createUser("프로필 미완료 수신자", false);
+  assert.equal((await resolveLink(incomplete, link)).result.error.code, "PROFILE_SETUP_REQUIRED");
   assert.equal(link.invite_url, `https://stage.example.test/invite/${link.invite_token}`);
   const [row] = await select("SELECT token_hash FROM invitations WHERE invitation_id = :invitation_id", link);
   assert.equal(row.token_hash, createHash("sha256").update(link.invite_token).digest("hex"));
   assert.equal((await resolveLink(sender, link)).result.data.status, "SELF");
-  const resolved = (await resolveLink(recipient, link)).result.data;
-  assert.equal(resolved.status, "CAN_REQUEST");
-  assert.deepEqual(Object.keys(resolved.friend).sort(), ["addressee_user_id", "name", "profile_image_url"]);
+  const preview = await resolveLink(recipient, link);
+  assert.match(preview.headers.get("cache-control"), /private, no-store/);
+  assert.equal(preview.result.data.status, "CAN_REQUEST");
+  assert.deepEqual(preview.result.data.friend, {
+    addressee_user_id: sender.user_id,
+    name: sender.name,
+    profile_image_url: null,
+    phone_last4: "0042",
+  });
+  const public_page = await request("GET", new URL(link.invite_url).pathname);
+  assert.equal(public_page.status, 200);
+  assert.doesNotMatch(public_page.result, /phone_last4|010-0000-0042/);
+  const without_phone = await resolveLink(recipient, await issue(other));
+  assert.deepEqual(Object.keys(without_phone.result.data.friend).sort(), ["addressee_user_id", "name", "profile_image_url"]);
   assert.deepEqual(await usage(link), { used_count: 0, redemptions: 0 });
   assert.equal((await select("SELECT count(*)::integer AS count FROM friend_requests"))[0].count, 0);
 
@@ -193,6 +209,7 @@ test("friend links issue and resolve without a request; explicit action creates 
 
 test("group membership is shared by link users and the existing flow, which retains friend-only checks", async () => {
   const owner = await createUser("그룹 소유자");
+  await owner.update({ phone: "010-0000-0043" });
   const recipient = await createUser("비친구 가입자");
   const second = await createUser("단체방 두 번째 가입자");
   const group_id = await createGroup(owner);
@@ -201,7 +218,9 @@ test("group membership is shared by link users and the existing flow, which reta
   });
   assert.equal(direct.result.error.code, "GROUP_INVITEE_NOT_FRIEND");
   const link = await issue(owner, group_id);
-  assert.equal((await resolveLink(recipient, link)).result.data.status, "CAN_JOIN");
+  const preview = await resolveLink(recipient, link);
+  assert.equal(preview.result.data.status, "CAN_JOIN");
+  assert.ok(!Object.hasOwn(preview.result.data, "phone_last4"));
   assert.equal((await request("GET", `/api/v1/groups/${group_id}`, { user: recipient })).status, 404);
   assert.equal((await acceptLink(recipient, link)).result.data.status, "JOINED");
   assert.equal((await acceptLink(recipient, link)).result.data.status, "ALREADY_MEMBER");

@@ -9,6 +9,7 @@
 
 - 요청 흐름은 가입 완료 JWT → 초대 라우트와 입력 검증 → 초대 컨트롤러 → 초대 서비스와 PostgreSQL이다. 공유용 토큰은 발급 응답에서 제공하며 DB에는 SHA-256 해시만 저장한다. 발급·조회·웹 진입에는 친구 요청과 사용 이력이 생기지 않는다.
 - **Behavior change** 유효한 공유 링크를 통한 그룹 가입은 비친구에게도 열린다. 지정 사용자 초대에는 기존 친구 조건을 적용한다. 그룹 행 잠금과 기존 정원을 공통 사용하고 친구 캘린더 ACL과 그룹 공개 룰은 기존 판정을 따른다. [상세 계약과 운영](INVITATION_LINKS_GUIDE.md).
+- **Behavior change (ADR-0075)** 가입 완료 사용자가 유효한 친구 초대 링크를 열면 `POST /api/v1/invitations/resolve`가 등록된 초대자 전화번호의 끝 4자리를 선택 항목 `friend.phone_last4`로 반환한다. [상세 계약](INVITATION_LINKS_GUIDE.md#api-계약)
 - [초대 설정](../src/config/invitations.ts)은 기존 환경 변수 유틸리티에 의존한다. `INVITATION_LINKS_ENABLED=true`인 API에 HTTPS origin·TTL·작업별 제한과 플랫폼 파일 값을 정의할 때 사용한다.
 - [초대 라우트](../src/routes/invitationRoutes.ts)와 [컨트롤러](../src/controllers/invitationController.ts)는 Express와 `express-validator`를 사용한다. Flutter는 가입 완료 후 `POST /api/v1/invitations/resolve`에 본문으로 `invite_token`을 전달한다.
 - [초대 서비스](../src/services/invitationService.ts)와 [공통 DB 접근](../src/services/invitationStore.ts)은 공유 링크 정책과 사용 이력·분당 한도를 담당한다. Sequelize와 기존 친구·그룹·사용자 모델을 사용한다. 친구 요청 또는 그룹 가입 시 결과와 차감을 같은 PostgreSQL transaction에 기록한다.

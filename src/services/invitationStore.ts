@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { QueryTypes, Transaction } from "sequelize";
+import { col, fn, QueryTypes, Transaction } from "sequelize";
 import { sequelize } from "../config/database";
 import {
   getInvitationRateLimit,
@@ -97,10 +97,14 @@ export function requireInvitationCapacity(invitation: Invitation): void {
 export async function requireActiveInvitationUsers(
   user_ids: string[],
   transaction?: Transaction,
+  options: { include_phone_last4?: boolean } = {},
 ): Promise<User[]> {
   const unique_ids = [...new Set(user_ids)];
+  const profile_attributes = ["user_id", "name", "profile_image_url"];
   const users = await User.findAll({
-    attributes: ["user_id", "name", "profile_image_url"],
+    attributes: options.include_phone_last4
+      ? [...profile_attributes, [fn("right", col("phone"), 4), "phone_last4"]]
+      : profile_attributes,
     where: { user_id: unique_ids, account_status: "ACTIVE" },
     order: [["user_id", "ASC"]],
     transaction,

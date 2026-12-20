@@ -15,6 +15,7 @@
 | `DELETE /invitations/{invitation_id}` | 발급자의 Bearer JWT | `200`. `invitation_id`, `revoked_at`. 재시도에서 첫 폐기 시각을 돌려준다. |
 
 - 친구 조회의 `CAN_REQUEST`만 새 요청으로 연결한다. `INCOMING_PENDING`, `OUTGOING_PENDING`에는 `data.request_id`가 오므로 기존 친구 요청 화면에 사용한다. `SELF`와 `ALREADY_FRIENDS`는 별도 상태다. 관리 프로필 이미지 URL이 반환되면 기존 이미지 API처럼 인증 헤더를 첨부한다.
+- 유효한 친구 초대 상세는 초대자에게 등록된 전화번호가 있으면 `friend.phone_last4`를 네 자리 문자열로 반환한다. 맨 앞이 0인 끝자리도 문자열로 보존한다. 가입 완료 게이트와 기존 `private, no-store` 응답 정책을 적용한다. 초대 발급·공개 웹·그룹 초대 상세에서는 이 필드를 제공하지 않는다. [ADR-0075](DECISIONS.md#adr-0075--친구-초대-상세에-초대자-전화번호-끝-4자리만-제공한다)
 - 그룹에서 `DIRECT_INVITATION_PENDING`을 받으면 `direct_invitation_id`를 기존 `PUT /group-invitations/{id}/respond`로 연결한다. `JOINED`·`ALREADY_MEMBER`에서만 그룹 캘린더로 이동한다. 현재 구조에서는 사용자 참여 확인이 가입 단계다. 로그인·가입 절차 동안의 토큰 보관과 복원은 앱이 담당한다.
 - 만료·폐기는 `410`, 잘못된 대상이나 발급 권한 부족은 `403`, 미존재 또는 비활성 발급자는 `404`다. 링크 한도 초과·재사용 및 기존 그룹 정원 초과는 `409`, 사용자별 요청 제한은 `429`와 `Retry-After`를 사용한다. 기존 친구 요청의 본인·대기·친구 충돌 코드는 보존한다.
 - **Behavior change** 공유 링크에 한해 친구 관계가 없는 사용자도 그룹에 직접 가입할 수 있다. 발급과 수락 시 발급자의 활성 `OWNER`·`ADMIN` 권한을 확인한다. 지정 사용자 초대에는 기존 친구 조건을 적용한다. 새 멤버의 근무표와 개인 일정 공개는 기존 그룹 공개 조건을 따른다. [공개 규칙](GROUP_API_GUIDE.md#그룹-레벨0-기본-열람-2026-11-12-behavior-change).
