@@ -2,7 +2,8 @@
 
 ## 문의 게시판 공식 답변 푸시 (2026-12-20, ADR-0076)
 
-- **Behavior change** `POST /api/v1/support-board/admin/posts/:post_id/replies`에서 관리자가 다른 계정의 문의에 공식 답변을 처음 저장하면 `SUPPORT_REPLY` 인앱 알림을 작성자에게 생성한다. 인앱 알림은 전체 푸시 설정과 독립적으로 저장되며 기존 목록과 미읽음 개수에 반영된다. 기기 푸시는 기존 전체 푸시 설정과 기기 권한에 따라 최신 활성 기기 한 대에 전달한다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [수신 조건과 운영](SUPPORT_BOARD_SERVER_GUIDE.md#공식-답변-알림)
+- **Behavior change** `POST /api/v1/support-board/admin/posts/:post_id/replies`에서 관리자가 다른 계정의 문의에 공식 답변을 새로 저장할 때마다 `SUPPORT_REPLY` 인앱 알림을 작성자에게 생성한다. 인앱 알림은 전체 푸시 설정과 독립적으로 저장되며 기존 목록과 미읽음 개수에 반영된다. 기기 푸시는 기존 전체 푸시 설정과 기기 권한에 따라 최신 활성 기기 한 대에 전달한다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [수신 조건과 운영](SUPPORT_BOARD_SERVER_GUIDE.md#공식-답변-알림)
+- 작업 결과 보고서는 구현 커밋, 기존 알림·푸시 경로, PostgreSQL 통합과 알림 조회 검증을 바탕으로 반영 범위를 기록한다. Stage에서 푸시 ON·OFF와 실기기 수신을 인수할 때 사용한다. [작업 결과 보고서](SUPPORT_REPLY_NOTIFICATION_IMPLEMENTATION_REPORT.md)
 
 ## Android 직접 배포 APK 1.4.0 (내부 빌드11) (2026-12-14)
 
