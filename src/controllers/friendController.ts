@@ -538,7 +538,8 @@ export async function getNotifications(
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
 
-    const result = await friendService.getNotifications(user_id, page, limit);
+    const support_reply_action = req.query.support_reply_action === "1";
+    const result = await friendService.getNotifications(user_id, page, limit, support_reply_action);
 
     res.json({
       success: true,

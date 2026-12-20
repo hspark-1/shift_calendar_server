@@ -1,5 +1,9 @@
 # 프로젝트 컨텍스트
 
+## 문의 답변 바로가기 (2026-12-20, ADR-0077)
+
+- **Behavior change** 새 공식 답변 알림은 문의·답변 ID를 저장한다. `GET /api/v1/notifications?support_reply_action=1`은 유효한 대상이 있는 작성자 알림에 **답변 보기** 액션을 제공한다. 문의 상세의 선택 인자 `focus_reply_id`는 작성자에게 지정된 공식 답변을 반환한다. [응답 계약과 롤백](SUPPORT_BOARD_SERVER_GUIDE.md#알림에서-답변-바로가기)
+
 ## 문의 게시판 공식 답변 푸시 (2026-12-20, ADR-0076)
 
 - **Behavior change** `POST /api/v1/support-board/admin/posts/:post_id/replies`에서 관리자가 다른 계정의 문의에 공식 답변을 새로 저장할 때마다 `SUPPORT_REPLY` 인앱 알림을 작성자에게 생성한다. 인앱 알림은 전체 푸시 설정과 독립적으로 저장되며 기존 목록과 미읽음 개수에 반영된다. 기기 푸시는 기존 전체 푸시 설정과 기기 권한에 따라 최신 활성 기기 한 대에 전달한다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [수신 조건과 운영](SUPPORT_BOARD_SERVER_GUIDE.md#공식-답변-알림)

@@ -247,6 +247,7 @@ export function sendOfficialSupportReply(
         notification_type: "SUPPORT_REPLY",
         title: "문의에 답변이 등록됐어요",
         body: "문의 게시판의 ‘내 문의’에서 확인해 주세요.",
+        payload: { post_id, reply_id: reply.reply_id },
       }, transaction);
     }
     return reply;

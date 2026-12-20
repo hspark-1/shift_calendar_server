@@ -110,8 +110,8 @@ router.post("/posts", gate(true), idempotency_key,
     category: req.body.category, title: req.body.title, body: req.body.body, audience: req.body.audience ?? "PRIVATE",
   }), 201));
 
-router.get("/posts/:post_id", post_id, validateRequestMiddleware,
-  supportAction((req, user_id) => getSupportPost(user_id, req.params.post_id)));
+router.get("/posts/:post_id", post_id, validateUuid(query("focus_reply_id").optional()), validateRequestMiddleware,
+  supportAction((req, user_id) => getSupportPost(user_id, req.params.post_id, req.query.focus_reply_id as string | undefined)));
 
 router.get("/posts/:post_id/replies", post_id, ...pagination, validateRequestMiddleware,
   supportAction((req, user_id) => listSupportReplies(user_id, req.params.post_id, pageInput(req))));

@@ -28,7 +28,6 @@ interface ReplyRow {
   audience: string;
   body: string;
   created_at: Date;
-  cursor_at: string;
 }
 
 interface PostInput {
@@ -277,7 +276,7 @@ export async function listSupportPosts(
 async function replyPage(post: SupportPostRow, mine: boolean, page: PageInput, transaction: Transaction) {
   const cursor_scope = `replies:${post.post_id}:${mine ? "mine" : "board"}`;
   const cursor = decodeSupportCursor(page.cursor, cursor_scope);
-  const rows = await supportRows<ReplyRow>(`
+  const rows = await supportRows<ReplyRow & { cursor_at: string }>(`
     SELECT r.reply_id, r.author_kind, r.audience, r.body, r.created_at,
       ${supportCursorTimestamp("r.created_at")} AS cursor_at
     FROM support_replies r WHERE r.post_id = :post_id AND r.hidden_at IS NULL
@@ -294,11 +293,18 @@ function readTransaction<T>(work: (transaction: Transaction) => Promise<T>): Pro
   return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ }, work);
 }
 
-export async function getSupportPost(user_id: string, post_id: string) {
+export async function getSupportPost(user_id: string, post_id: string, focus_reply_id?: string) {
   await chargeSupportRateLimit(user_id, "READ");
   return readTransaction(async (transaction) => {
     const post = await readSupportPost(user_id, post_id, transaction);
     const mine = post.author_user_id === user_id;
+    if (focus_reply_id && !mine) throw supportPostNotFound();
+    const focused_reply = focus_reply_id ? await supportRow<ReplyRow>(`
+      SELECT reply_id, author_kind, audience, body, created_at
+      FROM support_replies
+      WHERE post_id = :post_id AND reply_id = :focus_reply_id
+        AND author_kind = 'DEVELOPER' AND hidden_at IS NULL
+    `, { post_id, focus_reply_id }, transaction) : undefined;
     const can_report = !mine && post.publication_status === "PUBLISHED";
     return {
       ...postResponse(post, mine),
@@ -309,6 +315,7 @@ export async function getSupportPost(user_id: string, post_id: string) {
       can_report_author: can_report && post.author_active,
       can_block_author: can_report && post.author_active,
       replies: await replyPage(post, mine, { limit: 20 }, transaction),
+      ...(focus_reply_id ? { focused_reply: focused_reply ? replyResponse(focused_reply, mine) : null } : {}),
     };
   });
 }

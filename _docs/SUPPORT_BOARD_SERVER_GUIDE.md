@@ -53,6 +53,12 @@ Request context → JWT·활성 계정·가입 프로필 → 기능 모드·입�
 
 답변·처리 상태·감사·인앱 알림·푸시 작업은 같은 PostgreSQL 트랜잭션을 사용한다. `PUSH_JOB_ENQUEUE_ENABLED`가 켜져 있고 작성자가 전체 푸시를 허용하면 기존 `push_jobs`에 기록한다. Worker는 기존 기기 선택과 발송 전 선호 확인을 적용한다. 알림에는 고정된 한국어 안내를 표시하고, 탭하면 기존 알림 화면을 연다. 운영 CLI에서 등록한 답변은 문의 상세에서 확인할 수 있다. 인앱 알림은 계정 푸시 설정과 별개로 `GET /api/v1/notifications` 목록과 미읽음 개수에 반영된다. [알림 목록 서버 작업 문서](SUPPORT_REPLY_NOTIFICATION_SERVER_PLAN.md) · [푸시 환경과 기기 조건](PUSH_NOTIFICATION_GUIDE.md)
 
+### 알림에서 답변 바로가기
+
+새 `SUPPORT_REPLY`의 인앱 `payload`에는 문의 `post_id`와 공식 `reply_id`를 저장한다. `GET /api/v1/notifications?support_reply_action=1`에서 두 UUID가 유효한 작성자 알림에만 `navigate` 액션 **답변 보기**와 고정 경로 `/support-board/reply`를 반환한다. 지원 표시가 없거나 대상이 없는 과거 알림은 기존 안내 문구와 빈 액션으로 표시된다. 기기 푸시는 기존 알림 탭으로 이동한다.
+
+`GET /api/v1/support-board/posts/:post_id?focus_reply_id=<UUID>`은 작성자가 읽을 수 있는 문의에서 지정 공식 답변을 `focused_reply`에 반환한다. 숨김, 다른 문의의 답변, 작성자 추가 설명, 찾을 수 없는 답변은 `null`을 반환한다. 문의가 철회됐거나 작성자 계정이 아니면 404로 처리한다. 조회는 읽기 전용 모드에서도 가능하다. 이전 API로 복구하면 알림 목록에서 버튼이 사라지고, 이미 연 바로가기는 일반 대화를 표시한다.
+
 ## 운영 CLI
 
 `node dist/scripts/supportBoardOps.js <command>`는 통제된 운영 환경에서 실행한다. 등록된 OS 사용자명(`id -un`)과 현재 PostgreSQL 로그인 역할을 확인한다. UUID로 등록한 운영자는 연결된 앱 계정도 `ACTIVE`여야 한다. 기존 OS·DB 역할 등록은 계속 사용할 수 있다. CLI 실행 환경의 게시판 모드는 해당 배포의 API와 맞춘다.

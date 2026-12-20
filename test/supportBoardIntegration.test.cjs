@@ -701,10 +701,17 @@ test("다른 계정의 문의에 등록한 공식 답변만 작성자의 푸시 
     api(user_id, `/admin/posts/${target}/replies`, {
       method: "POST", key, body: { audience, body: "푸시에 포함하지 않을 답변 본문" },
     });
-  assert.equal((await addReply(owner, post_id)).status, 201);
+  const author_reply = await addReply(owner, post_id);
+  assert.equal(author_reply.status, 201);
   assert.equal((await officialReply(owner, post_id, "OWNER_ONLY")).status, 403);
   assert.equal((await officialReply(manager, self_post_id, "OWNER_ONLY")).status, 201);
-  assert.equal((await officialReply(manager, muted_post_id, "OWNER_ONLY")).status, 201);
+  const muted_reply = await officialReply(manager, muted_post_id, "OWNER_ONLY");
+  assert.equal(muted_reply.status, 201);
+  await client.query(`
+    INSERT INTO support_replies (post_id, author_kind, audience, body, created_at)
+    SELECT $1, 'AUTHOR', 'OWNER_ONLY', '이전 추가 설명', now() - interval '1 day'
+    FROM generate_series(1, 21)
+  `, [post_id]);
   const key = randomUUID();
   const [saved, replayed] = await Promise.all([
     officialReply(manager, post_id, "OWNER_ONLY", key),
@@ -714,8 +721,30 @@ test("다른 계정의 문의에 등록한 공식 답변만 작성자의 푸시 
   assert.equal(replayed.status, 201);
   assert.deepEqual(replayed.data, saved.data);
   assert.equal((await api(manager, `/admin/posts/${post_id}/approve`, { method: "POST" })).status, 200);
-  assert.equal((await officialReply(manager, post_id, "BOARD")).status, 201);
+  const public_reply = await officialReply(manager, post_id, "BOARD");
+  assert.equal(public_reply.status, 201);
   assert.equal((await api(viewer, `/posts/${post_id}`)).data.replies.items.length, 1);
+
+  const focus = (user_id, reply_id, target = post_id) =>
+    api(user_id, `/posts/${target}?focus_reply_id=${reply_id}`);
+  const detail = await focus(owner, saved.data.reply_id);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.data.replies.items.length, 20);
+  assert.ok(detail.data.replies.next_cursor);
+  assert.ok(detail.data.replies.items.every((item) => item.reply_id !== saved.data.reply_id));
+  assert.equal(detail.data.focused_reply.reply_id, saved.data.reply_id);
+  assert.equal(detail.data.focused_reply.audience, "OWNER_ONLY");
+  assert.equal((await focus(owner, public_reply.data.reply_id)).data.focused_reply.audience, "BOARD");
+  assert.equal((await focus(muted_owner, muted_reply.data.reply_id, muted_post_id)).data.focused_reply.reply_id,
+    muted_reply.data.reply_id);
+  assert.equal((await focus(owner, muted_reply.data.reply_id)).data.focused_reply, null);
+  assert.equal((await focus(owner, author_reply.data.reply_id)).data.focused_reply, null);
+  process.env.SUPPORT_BOARD_MODE = "READ_ONLY";
+  assert.equal((await focus(owner, saved.data.reply_id)).status, 200);
+  process.env.SUPPORT_BOARD_MODE = "OPEN";
+  assert.equal((await focus(viewer, public_reply.data.reply_id)).status, 404);
+  assert.equal((await focus(owner, "invalid-uuid")).status, 400);
+  assert.equal((await api(owner, `/posts/${post_id}`)).data.focused_reply, undefined);
 
   const notifications = await client.query(`
     SELECT notification_id, user_id, title, body, payload, actions FROM notifications
@@ -734,7 +763,8 @@ test("다른 계정의 문의에 등록한 공식 답변만 작성자의 푸시 
     const notification = notifications.rows.find((row) => row.notification_id === message.notification_id);
     assert.equal(message.provider_target, `test-token-${owner}`);
     assert.equal(notification.user_id, owner);
-    assert.deepEqual(notification.payload, {});
+    assert.equal(notification.payload.post_id, post_id);
+    assert.ok([saved.data.reply_id, public_reply.data.reply_id].includes(notification.payload.reply_id));
     assert.deepEqual(notification.actions, []);
     assert.equal(message.title, "문의에 답변이 등록됐어요");
     assert.equal(message.body, "문의 게시판의 ‘내 문의’에서 확인해 주세요.");
@@ -743,4 +773,47 @@ test("다른 계정의 문의에 등록한 공식 답변만 작성자의 푸시 
       notification_type: "SUPPORT_REPLY", destination: "NOTIFICATIONS",
     });
   }
+
+  const legacy_id = randomUUID();
+  await client.query(`
+    INSERT INTO notifications (notification_id, user_id, notification_type, title, body)
+    VALUES ($1, $2, 'SUPPORT_REPLY', '과거 알림', '게시판에서 확인해 주세요.')
+  `, [legacy_id, owner]);
+  async function listNotifications(user_id, query = "") {
+    const token = jwt.sign({ user_id }, process.env.JWT_SECRET);
+    const response = await fetch(`${base}/api/v1/notifications${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).data.notifications.filter((row) => row.notification_type === "SUPPORT_REPLY");
+  }
+  const legacy = await listNotifications(owner);
+  assert.equal(legacy.length, 3);
+  for (const item of legacy) {
+    assert.deepEqual(item.payload, {});
+    assert.deepEqual(item.actions, []);
+  }
+  const unsupported = await listNotifications(owner, "?support_reply_action=0");
+  assert.equal(unsupported.length, 3);
+  assert.ok(unsupported.every((item) => item.actions.length === 0));
+  const supported = await listNotifications(owner, "?support_reply_action=1");
+  assert.equal(supported.length, 3);
+  for (const item of supported) {
+    if (item.notification_id === legacy_id) {
+      assert.deepEqual(item.payload, {});
+      assert.deepEqual(item.actions, []);
+      continue;
+    }
+    assert.equal(item.payload.post_id, post_id);
+    assert.ok([saved.data.reply_id, public_reply.data.reply_id].includes(item.payload.reply_id));
+    assert.deepEqual(item.actions, [{ type: "navigate", label: "답변 보기", route: "/support-board/reply" }]);
+  }
+  assert.deepEqual(await listNotifications(viewer, "?support_reply_action=1"), []);
+
+  const { rows: [hidden_reply] } = await client.query(`
+    UPDATE support_replies SET hidden_at = now() WHERE reply_id = $1 RETURNING reply_id
+  `, [saved.data.reply_id]);
+  assert.equal((await focus(owner, hidden_reply.reply_id)).data.focused_reply, null);
+  assert.equal((await api(owner, `/posts/${post_id}`, { method: "DELETE" })).status, 200);
+  assert.equal((await focus(owner, public_reply.data.reply_id)).status, 404);
 });

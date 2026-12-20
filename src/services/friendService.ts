@@ -11,6 +11,7 @@ import { NotificationAction, NotificationType } from "../models/Notification";
 import { logError } from "../utils/logger";
 import { normalizePhoneNumber } from "../utils/phone";
 import { getWorkShifts } from "./calendarService";
+import { support_uuid_pattern } from "./supportBoardPolicy";
 import {
   cancelPendingPushForNotification,
   createNotificationWithPushJob,
@@ -938,15 +939,25 @@ export async function deleteFriend(
 
 function serializeNotification(
   notification: Notification,
-  read_state?: { is_read?: boolean; read_at?: Date | null }
+  read_state?: { is_read?: boolean; read_at?: Date | null },
+  support_reply_action = false,
 ): NotificationInfo {
+  const is_support_reply = notification.notification_type === "SUPPORT_REPLY";
+  const { post_id, reply_id } = notification.payload ?? {};
+  const can_open_reply = is_support_reply && support_reply_action &&
+    typeof post_id === "string" && support_uuid_pattern.test(post_id) &&
+    typeof reply_id === "string" && support_uuid_pattern.test(reply_id);
   return {
     notification_id: notification.notification_id,
     notification_type: notification.notification_type,
     title: notification.title,
     body: notification.body ?? null,
-    payload: notification.payload as Record<string, unknown>,
-    actions: notification.actions,
+    payload: is_support_reply
+      ? (can_open_reply ? { post_id, reply_id } : {})
+      : notification.payload,
+    actions: is_support_reply
+      ? (can_open_reply ? [{ type: "navigate", label: "답변 보기", route: "/support-board/reply" }] : [])
+      : notification.actions,
     is_read: read_state?.is_read ?? notification.is_read,
     read_at:
       read_state && "read_at" in read_state
@@ -1186,7 +1197,8 @@ async function cancelFriendRequestNotification(
 export async function getNotifications(
   user_id: string,
   page: number = 1,
-  limit: number = 20
+  limit: number = 20,
+  support_reply_action = false,
 ): Promise<{
   notifications: NotificationInfo[];
   pagination: PaginationInfo;
@@ -1218,7 +1230,7 @@ export async function getNotifications(
     serializeNotification(row, {
       is_read: true,
       read_at: row.read_at ?? read_at,
-    })
+    }, support_reply_action)
   );
 
   return {

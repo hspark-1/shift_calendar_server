@@ -34,7 +34,7 @@ flowchart TD
 ## 저장과 조회 계약
 
 - `POST /api/v1/support-board/admin/posts/:post_id/replies`에서 답변·처리 상태·감사·인앱 알림과 발송 조건을 충족한 대기 작업을 같은 트랜잭션에 기록한다. 트랜잭션 실패 시 함께 롤백한다. 권한과 글 상태가 유효한 상태에서 같은 `Idempotency-Key`와 답변 내용·공개 범위로 재시도하면 저장된 답변 ID를 반환한다.
-- `notifications`에는 `user_id`를 문의 작성자로, `notification_type`을 `SUPPORT_REPLY`로 저장한다. 생성 시 `is_read=false`, `read_at=null`이다. 제목은 `문의에 답변이 등록됐어요`, 본문은 `문의 게시판의 ‘내 문의’에서 확인해 주세요.`다. `payload`는 `{}`, `actions`는 `[]`로 저장한다. 알림에는 고정 문구만 들어가므로 문의 제목과 답변 본문은 기존 문의 상세 권한으로 보호된다.
+- `notifications`에는 `user_id`를 문의 작성자로, `notification_type`을 `SUPPORT_REPLY`로 저장한다. 생성 시 `is_read=false`, `read_at=null`이다. 제목은 `문의에 답변이 등록됐어요`, 본문은 `문의 게시판의 ‘내 문의’에서 확인해 주세요.`다. 과거 알림의 `payload`는 `{}`이며, 신규 공식 답변은 대상 ID를 저장한다. `actions`는 `[]`로 저장하고 지원 앱의 조회 응답에서 버튼을 구성한다. 알림 문구는 고정되어 있어 문의 제목과 답변 본문은 상세 권한으로 보호된다. [바로가기 계약](SUPPORT_BOARD_SERVER_GUIDE.md#알림에서-답변-바로가기)
 - `GET /api/v1/notifications?page=1&limit=20`은 로그인한 계정의 목록을 `data.notifications`에 최신순으로 반환한다. 각 행의 `notification_id`, `notification_type`, `title`, `body`, `payload`, `actions`, `is_read`, `read_at`, `created_at`을 기존 응답 형식으로 내려준다. 목록 조회는 반환한 항목을 기존 방식으로 읽음 처리하며, DB 갱신은 비동기로 수행한다. 앱은 알림 탭에 진입하거나 새로고침할 때 이 목록을 표시한다.
 - `GET /api/v1/notifications/unread-count`는 같은 계정의 `is_read=false` 행을 `data.unread_count`에 포함한다. 읽기 전에는 배지에 반영되고 목록 조회의 DB 갱신이 완료되면 개수가 줄어든다. 작성자 외 계정은 공개 문의 여부와 관계없이 이 행을 목록이나 미읽음 개수로 조회할 수 없다.
 - `push_jobs`는 같은 `notification_id`를 참조한다. 발송 여부와 상태는 Worker가 관리한다. 알림 목록과 미읽음 조회는 `notifications`를 읽으므로 푸시 수신, 발송 결과, 기기 토큰에 의존하지 않는다.
