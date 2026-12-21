@@ -1,6 +1,14 @@
 # 앱 API 호환 버전과 강제 업데이트
 
+## iOS App Store 1.5.0 (빌드 1) 최소 호환 4 (2026-12-21)
+
+한국 App Store에서 2026-12-21 18:55:43 KST에 공개된 iOS 1.5.0을 확인했다. iOS 출시본은 빌드 1, API 호환 번호 4다. 직접 배포 APK 1.5.0(내부 빌드 13)과 함께 호환 4를 적용하는 출시 범위에 맞춰 iOS 정책의 최소값도 4로 올린다. [한국 App Store 공개 정보](https://itunes.apple.com/lookup?id=6831957246&country=kr) · [FE 출시 기록](../../shift_calendar/_docs/releases/1.5.0.md)
+
+**Behavior change** iOS 1.4.0처럼 호환 번호가 3 이하인 앱은 App Store 필수 업데이트를 안내받는다. 채널별 최소 호환 번호는 iOS 4, Android 직접 배포 4, Android Play 2다. iOS 응답은 기존 schema 1과 한국 App Store URL을 사용한다. 롤백은 iOS 최소값을 3으로 복원해 배포한다. [결정 기록](DECISIONS.md#adr-0080--ios-app-store-150에도-최소-호환-번호-4를-적용한다)
+
 ## Android 직접 배포 APK 1.5.0 (내부 빌드 13) (2026-12-20)
+
+아래 표는 12월 20일 Android 직접 배포 정책을 준비할 때의 채널별 값이다.
 
 | 채널 또는 항목 | 정책 값 |
 |---|---|
@@ -13,7 +21,7 @@
 | APK 패키지 | `com.hspark.shiftmate` |
 | APK signer SHA-256 | `7a037ff5fa6ba80c20f4af898af745d5fd7c4b6870f19ab2a0a936032b23dfa4` |
 
-**Behavior change** 배포 후 직접 배포 정책을 조회하는 앱은 호환 번호가 3 이하면 빌드 13으로 필수 업데이트를 안내한다. 호환 번호 4 이상은 앱에 진입할 수 있다. 앱은 설치된 `versionCode`와 대상의 내부 번호를 비교한다. iOS는 한국 App Store에서 1.4.0 제공을 확인했다. iOS 최소 4 적용은 호환 4 출시본의 공개를 확인한 뒤 별도로 결정한다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.5.0.md)
+**Behavior change** 배포 후 직접 배포 정책을 조회하는 앱은 호환 번호가 3 이하면 빌드 13으로 필수 업데이트를 안내한다. 호환 번호 4 이상은 앱에 진입할 수 있다. 앱은 설치된 `versionCode`와 대상의 내부 번호를 비교한다. 당시 한국 App Store에는 1.4.0이 제공 중이었다. 현재 iOS 정책은 위 절을 따른다. [FE 출시 기록](../../shift_calendar/_docs/releases/1.5.0.md)
 
 로컬 출시 APK의 크기·SHA-256·manifest·ZIP CRC와 단일 v2 서명을 검증했다. 공식 APK URL은 준비 시점에 HTTP 404였다. **서버 정책 배포 전** APK를 공식 URL에 공개하고 외부 전체 GET으로 원본의 바이트·크기·해시·서명을 대조한다. 이어 공개 `develop`을 비공개 `main`에 병합하고 Stage 및 운영에서 채널별 정책 응답·health/readiness와 구형 직접 설치 앱의 업데이트 흐름을 확인한다. 이번 변경에는 API 스키마, DB migration, 환경변수 변경이 없다. [배포 원칙](DEPLOYMENT_GUIDE.md)
 

@@ -11,6 +11,15 @@
 
 # 작업 일지
 
+## 2026-12-21 iOS 1.5.0 최소 호환 번호 4 적용
+
+- [DONE] (BE/Release) iOS 1.5.0 최소 호환 번호 4 정책을 준비했다.
+  - 목적 — 같은 1.5.0 출시 범위인 iOS에도 호환 4를 적용한다. 한국 App Store의 공개 시각은 12월 21일 18:55:43 KST이며 이전 배포 후 Stage·운영 응답에서 iOS 최소 3을 확인했다.
+  - 변경과 영향 — iOS 최소 4 및 OpenAPI 예시를 반영했다. 호환 3 이하는 App Store 필수 업데이트를 안내받는다. Android APK 최소 4, Play 최소 2다. [정책과 롤백](APP_VERSION_POLICY.md#ios-app-store-150-빌드-1-최소-호환-4-2026-12-21)
+  - 검증 — Node 22 TypeScript 빌드와 앱 버전 정책 테스트 20건을 통과했다. 실제 HTTP에서 세 채널의 최소값, 기존 응답 계약, iOS 최소 3 완화를 검증했다.
+  - 롤백 — iOS 최소값을 3으로 복원해 배포한다.
+- [TODO] (Release) 비공개 `main`에 병합하고 두 환경의 iOS 응답과 health/readiness를 확인한다.
+
 ## 2026-12-20 앱 1.5.0 빌드 13 서버 배포 준비
 
 - [DONE] (BE/Release) Android 직접 배포 1.5.0 빌드 13의 서버 정책을 준비했다.

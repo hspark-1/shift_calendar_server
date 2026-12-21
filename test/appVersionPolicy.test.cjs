@@ -63,7 +63,7 @@ const next_release_settings = Object.freeze({
 });
 const legacy_expected = {
   IOS: {
-    schema_version: 1, platform: "IOS", minimum_compatibility_version: 3,
+    schema_version: 1, platform: "IOS", minimum_compatibility_version: 4,
     update_url: "https://apps.apple.com/kr/app/id6831957246", message: apk_settings.message,
   },
   ANDROID: {
@@ -106,7 +106,7 @@ function replacePolicy(platform, fields) {
   };
 }
 
-test("소스 정본은 IOS 최소3·ANDROID Store 최소2이며 응답 변경이 정본을 바꾸지 않는다", () => {
+test("소스 정본은 iOS 최소 4와 Play 최소 2를 제공하며 응답 변경의 영향을 받지 않는다", () => {
   assert.doesNotThrow(validateAppVersionPolicyConfiguration);
   assert.ok(Object.isFrozen(original_policies));
   for (const platform of ["IOS", "ANDROID"]) {
@@ -331,7 +331,7 @@ test("정수 상한·300자 메시지와 Android 앱 식별자 경계를 검증�
   }
 });
 
-test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응답한다", async () => {
+test("실제 앱 라우팅은 DB 없이 iOS 최소 4와 3·2·0 완화 정책을 응답한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;
@@ -344,7 +344,7 @@ test("실제 앱 라우팅은 DB 없이 소스 정책과 3→2→0 복원을 응
         assert.match(response.headers.get("content-type"), /^application\/json/);
         assert.equal(response.headers.get("cache-control"), "no-store");
         assert.equal(response.headers.get("x-request-id"), "app-policy-contract-test");
-        assert.deepEqual((await response.json()).data, getAppVersionPolicy(platform));
+        assert.deepEqual((await response.json()).data, legacy_expected[platform]);
       }
       for (const minimum of [3, 2, 0]) {
         replacePolicy("IOS", { minimum_compatibility_version: minimum });
@@ -481,7 +481,7 @@ test("v2 APK URL은 정본 versionName/versionCode로 만든 정확한 공식 HT
   }
 });
 
-test("실제 앱 HTTP에서 iOS 최소 3, Play 최소 2, APK 최소 4와 APK 정책 완화를 확인한다", async () => {
+test("실제 앱 HTTP에서 iOS와 APK 최소 4, Play 최소 2 및 APK 정책 완화를 확인한다", async () => {
   const { app } = require("../dist/index.js");
   const { sequelize } = require("../dist/config/database.js");
   const original_query = sequelize.query;

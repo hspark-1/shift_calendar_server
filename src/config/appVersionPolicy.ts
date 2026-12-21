@@ -46,7 +46,7 @@ const update_message = "안정적인 서비스 이용을 위해 최신 앱으로
 // 0: 차단 비활성. 스토어 채널은 설치 가능한 출시본에 맞춰 별도로 변경한다.
 export const app_version_policies: Readonly<Record<AppPlatform, AppVersionPolicySettings>> = Object.freeze({
   IOS: Object.freeze({
-    minimum_compatibility_version: 3,
+    minimum_compatibility_version: 4,
     update_url: "https://apps.apple.com/kr/app/id6831957246",
     message: update_message,
   }),
