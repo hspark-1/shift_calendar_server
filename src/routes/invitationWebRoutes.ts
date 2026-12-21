@@ -1,11 +1,36 @@
 import { Router, type Request, type Response } from "express";
+import { body } from "express-validator";
 import { getInvitationWebSettings, invitation_token_pattern, isInvitationEnabled } from "../config/invitations";
 import { getAndroidApkVersionPolicy, getAppVersionPolicy } from "../services/appVersionPolicyService";
 import { getPublicInvitationMetadata } from "../services/invitationService";
-import { logInvitationEvent } from "../controllers/invitationController";
+import { InvitationError } from "../services/invitationStore";
+import { logInvitationEvent, sendInvitationError } from "../controllers/invitationController";
+import { validateRequestMiddleware } from "../middlewares/validateRequest";
 import { logError } from "../utils/logger";
 
 const router = Router();
+
+router.post(
+  "/api/v1/invitations/public-status",
+  body("invite_token").isString().bail().matches(invitation_token_pattern),
+  validateRequestMiddleware,
+  async (req, res) => {
+    res.set({ "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
+    try {
+      if (!isInvitationEnabled()) throw new InvitationError("INVITATIONS_DISABLED");
+      const metadata = await getPublicInvitationMetadata(req.body.invite_token);
+      if (!metadata) throw new InvitationError("INVITATION_NOT_FOUND");
+      const { app_scheme } = getInvitationWebSettings();
+      res.json({
+        success: true,
+        data: { invite_type: metadata.invite_type, ...(app_scheme && { app_scheme }) },
+        request_id: req.request_id,
+      });
+    } catch (error) {
+      sendInvitationError(req, res, error);
+    }
+  },
+);
 
 function sendInvitePage(req: Request, res: Response, status: number, title: string, content: string): void {
   res.set({

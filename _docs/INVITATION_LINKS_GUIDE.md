@@ -44,6 +44,12 @@
 - 같은 origin의 `/.well-known/assetlinks.json` 및 `/.well-known/apple-app-site-association`가 HTTPS에서 리다이렉트 없이 `200 application/json`을 반환해야 한다. 설정이 없는 플랫폼에는 `404`를 반환한다. Android 릴리스 manifest의 `autoVerify`와 `/invite/` 경로, iOS 릴리스의 Associated Domains·경로 수신 및 실제 배포용 서명에서 검증한다. [Android 연결 규격](https://developer.android.com/training/app-links/configure-assetlinks) · [Apple 연결 규격](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
 - Flutter는 친구·그룹 템플릿에서 동적 토큰을 전달하고 하나의 초대 수신 처리를 사용한다. 템플릿 ID와 운영 도메인 연결은 공유 쪽에서 관리한다. 링크 진입 로그에는 카카오 미리보기나 자동 방문도 포함될 수 있다. 공유 성공은 별도 웹훅으로 집계할 수 있다. [카카오 공유 Flutter 문서](https://developers.kakao.com/docs/ko/kakaotalk-share/flutter-link).
 
+## 공개 웹 조회
+
+- `POST /api/v1/invitations/public-status`에 `{"invite_token":"<발급된 토큰>"}`을 보낸다. 유효하면 `200`과 `data.invite_type`, 설정된 경우 `data.app_scheme`을 반환한다. 초대자 이름, 사용자·그룹 ID, 토큰과 사용 이력은 응답에 포함하지 않는다.
+- 토큰 형식 오류는 `400 VALIDATION_ERROR`, 조회할 수 없는 링크는 `404 INVITATION_NOT_FOUND`, 기능을 끄면 `404 INVITATIONS_DISABLED`다. 브라우저는 토큰을 API URL 대신 JSON 본문으로 보낸다.
+- www의 정확한 `/invitation-status` 경로를 API에 연결한다. Origin 확인, 1 KiB 본문 제한, IP 기준 요청 제한과 `no-store`를 적용한다. [OpenAPI](../src/openapi/invitationOpenApi.json)
+
 ## 검증과 롤백
 
 `npm run test:invitation-integration`은 포트 55439의 폐기 가능한 PostgreSQL 16 전용 DB를 초기화하고 증분 migration 재적용, 실제 JWT HTTP, 요청·가입·차감 경쟁 조건, 접근 로그 마스킹을 검증한다. 앱 배포 전 Stage에서 비로그인·가입 완료 및 iOS·서명 APK 양쪽 실기기를 인수한다.

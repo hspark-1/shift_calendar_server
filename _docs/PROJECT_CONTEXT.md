@@ -28,6 +28,7 @@
 - [초대 라우트](../src/routes/invitationRoutes.ts)와 [컨트롤러](../src/controllers/invitationController.ts)는 Express와 `express-validator`를 사용한다. Flutter는 가입 완료 후 `POST /api/v1/invitations/resolve`에 본문으로 `invite_token`을 전달한다.
 - [초대 서비스](../src/services/invitationService.ts)와 [공통 DB 접근](../src/services/invitationStore.ts)은 공유 링크 정책과 사용 이력·분당 한도를 담당한다. Sequelize와 기존 친구·그룹·사용자 모델을 사용한다. 친구 요청 또는 그룹 가입 시 결과와 차감을 같은 PostgreSQL transaction에 기록한다.
 - [웹 라우트](../src/routes/invitationWebRoutes.ts)는 기존 앱 버전 정책과 관리자가 제공한 플랫폼 식별값에 의존한다. `GET /invite/{token}`과 `/.well-known` 연결 파일을 응답한다. [Nginx 예시](app_store_web/invitation-locations.conf.example)는 기존 HTTPS 가상 호스트에 경로를 연결하고 초대 URI 로그를 막는 데 사용한다.
+- www 초대 웹은 같은 도메인의 `POST /invitation-status`를 통해 공개 `POST /api/v1/invitations/public-status`를 호출한다. 공개 응답은 초대 유형과 설정된 앱 스킴만 포함한다. 사용자 인증, 상세 조회, 친구 요청과 그룹 가입은 기존 앱 API의 책임이다. [공개 조회 계약](INVITATION_LINKS_GUIDE.md#공개-웹-조회)
 - [증분 SQL](../migrations/add_invitation_links.sql)은 기존 `users`, `friend_requests`, `groups`, `group_members` 위에 링크·사용 이력·분당 한도와 그룹 폐기 트리거를 추가한다. DB 백업 후 수동으로 파일 전체를 실행한다. [OpenAPI](../src/openapi/invitationOpenApi.json)의 계약은 통합 Swagger에서 조회할 수 있다.
 - [통합 테스트](../test/invitationIntegration.test.cjs)는 PostgreSQL 16 전용 임시 DB와 Express/JWT를 사용한다. 실행은 `npm run test:invitation-integration`이며 지정 포트 55439의 테스트 DB를 초기화한다.
 

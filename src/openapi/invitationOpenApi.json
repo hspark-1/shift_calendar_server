@@ -27,6 +27,31 @@
         }
       }
     },
+    "/invitations/public-status": {
+      "post": {
+        "tags": ["Invitation Links"],
+        "summary": "웹에서 공유 링크의 공개 상태 조회",
+        "description": "고객 정보 없이 초대 유형과 설정된 앱 스킴만 반환한다. 조회는 링크 사용 횟수를 차감하지 않는다.",
+        "security": [],
+        "requestBody": { "$ref": "#/components/requestBodies/InvitationTokenBody" },
+        "responses": {
+          "200": { "description": "유효한 초대의 유형과 선택 앱 스킴", "content": { "application/json": { "schema": {
+            "allOf": [{ "$ref": "#/components/schemas/InvitationLinkSuccess" }, {
+              "type": "object", "properties": { "data": {
+                "type": "object", "required": ["invite_type"],
+                "properties": {
+                  "invite_type": { "type": "string", "enum": ["FRIEND_INVITE", "GROUP_INVITE"] },
+                  "app_scheme": { "type": "string", "pattern": "^kakao[a-f0-9]{32}$" }
+                }
+              } }
+            }]
+          } } } },
+          "400": { "$ref": "#/components/responses/InvitationLinkInvalid" },
+          "404": { "$ref": "#/components/responses/InvitationLinkNotFound" },
+          "429": { "$ref": "#/components/responses/InvitationLinkRateLimited" }
+        }
+      }
+    },
     "/invitations/resolve": {
       "post": {
         "tags": ["Invitation Links"],

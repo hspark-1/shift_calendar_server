@@ -382,11 +382,49 @@ test("public landing and well-known files avoid redirects, expose no account det
   assert.ok(!logged.includes(link.invite_token));
 });
 
+test("public status confirms both invitation types without disclosing tokens or consuming links", async () => {
+  const owner = await createUser("공개 상태 검증");
+  const friend = await issue(owner);
+  const group = await issue(owner, await createGroup(owner));
+  const endpoint = "/api/v1/invitations/public-status";
+  const getStatus = (invite_token) => request("POST", endpoint, { body: { invite_token } });
+
+  for (const link of [friend, group]) {
+    const result = await getStatus(link.invite_token);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.result.data, {
+      invite_type: link.invite_type,
+      app_scheme: process.env.INVITATION_KAKAO_LINK_SCHEME,
+    });
+    assert.match(result.headers.get("cache-control"), /no-store/);
+    assert.doesNotMatch(JSON.stringify(result.result), /invite_token|inviter_name|invitation_id|group_name/);
+    assert.deepEqual(await usage(link), { used_count: 0, redemptions: 0 });
+  }
+
+  const missing = await getStatus(randomBytes(32).toString("base64url"));
+  assert.equal(missing.status, 404);
+  assert.equal(missing.result.error.code, "INVITATION_NOT_FOUND");
+  assert.equal((await getStatus("invalid")).status, 400);
+
+  const revoke_path = `/api/v1/invitations/${group.invitation_id}`;
+  assert.equal((await request("DELETE", revoke_path, { user: owner })).status, 200);
+  assert.equal((await getStatus(group.invite_token)).status, 404);
+
+  process.env.INVITATION_LINKS_ENABLED = "false";
+  try {
+    const disabled = await getStatus(friend.invite_token);
+    assert.equal(disabled.status, 404);
+    assert.equal(disabled.result.error.code, "INVITATIONS_DISABLED");
+  } finally {
+    process.env.INVITATION_LINKS_ENABLED = "true";
+  }
+});
+
 test("validation and shared database rate limits do not echo tokens", async () => {
   const owner = await createUser("요청 제한 검증");
   const link = await issue(owner);
   const malformed = `{"invite_token":"${link.invite_token}",}`;
-  for (const endpoint of ["/api/v1/invitations/resolve", "/api/v1/friend-requests"]) {
+  for (const endpoint of ["/api/v1/invitations/public-status", "/api/v1/invitations/resolve", "/api/v1/friend-requests"]) {
     const response = await request("POST", endpoint, { user: owner, raw_body: malformed });
     assert.equal(response.status, 400);
     assert.ok(!JSON.stringify(response.result).includes(link.invite_token));

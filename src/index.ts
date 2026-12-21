@@ -131,7 +131,8 @@ morgan.token("safe-path", (req) => {
   if (/^\/invite(?:\/|$)/i.test(request_path)) return "/invite/:invite_token";
   if (/^\/api\/v1\/invitations(?:\/|$)/i.test(request_path)) {
     const route_path: unknown = request.route?.path;
-    return typeof route_path === "string" ? `/api/v1${route_path}` : "/api/v1/invitations";
+    if (typeof route_path !== "string") return "/api/v1/invitations";
+    return route_path.startsWith("/api/v1/") ? route_path : `/api/v1${route_path}`;
   }
   if (/^\/api\/v1\/support-board(?:\/|$)/i.test(request_path)) {
     const route_path: unknown = request.route?.path;
